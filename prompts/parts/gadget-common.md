@@ -637,6 +637,26 @@
 - SIGMET = シグメット
 - SVG = エスブイジー
 - DXF = ディーエックスエフ
+- Excel = エクセル
+- Facebook = フェイスブック
+- LCC = エルシーシー
+- IBM = アイビーエム
+- iPadOS = アイパッドオーエス
+- Pencil = ペンシル
+- AirDrop = エアドロップ
+- iCloud = アイクラウド
+- GP = ジーピー
+- FA = エフエー
+- Coordinated = コーディネーテッド
+- Universal = ユニバーサル
+- Time = タイム
+- Japan = ジャパン
+- Standard = スタンダード
+- Distributed = ディストリビューテッド
+- Display = ディスプレイ
+- NDIR = エヌディーアイアール
+- Data = データ
+- Numbering = ナンバリング
 - 辞書にない略語：単語として読む慣用があるものは慣用読み（例：バイオス、ラム、ロム）、それ以外は1文字ずつ英語の読み方（A＝エー、V＝ブイ、M＝エム、Z＝ゼット）
 - 製品の型番の数字は、素材の "readings" の読みに従う
 
