@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Tokyo
-      VOICEVOX_HOST: http://voicevox.enoki.local
+      VOICEVOX_HOST: http://192.168.108.201:50021
       SPOT_OUT_DIR: /data/output
       SPOT_ASSETS_DIR: /data/assets
       SPOT_STATE_FILE: /data/state/scheduler_state.json
@@ -34,7 +34,7 @@ services:
       # Discord 通知用 Webhook。Portainer の Stack 環境変数で入れること
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       # フォールバック用URL
-      VOICEVOX_HOST_FALLBACK: http://192.168.108.201:50021
+      VOICEVOX_HOST_FALLBACK: http://192.168.108.201:50022
     extra_hosts:
       - "voicevox.enoki.local:192.168.104.3"
     volumes:
