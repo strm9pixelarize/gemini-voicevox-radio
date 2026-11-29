@@ -67,6 +67,20 @@ def fallback_from_env() -> str | None:
     return value or None
 
 
+def hosts_from_env() -> list[str]:
+    """Pool hosts from env VOICEVOX_HOSTS (comma-separated).
+
+    Added 2026-11-30 for the line-distribution experiment: when a job
+    sets VOICEVOX_HOSTS to several engine instances (e.g. the four
+    instances on the sub server), synthesize_program synthesizes lines
+    in parallel across them. Empty when unset (single-host behaviour).
+    """
+    value = os.environ.get("VOICEVOX_HOSTS", "").strip()
+    if not value:
+        return []
+    return [h.strip().rstrip("/") for h in value.split(",") if h.strip()]
+
+
 class VoiceVoxClient:
     def __init__(self, host: str | None = None,
                  fallback: str | None = None):

@@ -33,14 +33,17 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from radio.voicevox import VoiceVoxClient, host_from_env  # noqa: E402
+from radio.voicevox import (  # noqa: E402
+    VoiceVoxClient, host_from_env, hosts_from_env)
 
 GAP_SEC = 0.35
 CAST = {"めたん": "四国めたん", "つむぎ": "春日部つむぎ", "ずんだもん": "ずんだもん",
@@ -247,6 +250,44 @@ def resolve_speakers(vv: VoiceVoxClient) -> dict[str, int]:
     return resolved
 
 
+def _synth_pool(lines, ids, hosts, t0) -> list[bytes]:
+    """行を複数 Engine へ分散して合成する (実験機能、VOICEVOX_HOSTS 設定時)。
+
+    ワーカーはホストごとに1つで、各ワーカーが専用のクライアントを持つ
+    (http.client はスレッドセーフでないため)。行は共有カウンタで小さい
+    順に配る取り合い方式にし、行の長さのばらつきを均す。結果は元の
+    順序で返す。1行の失敗はクライアント内の行単位フォールバック
+    (VOICEVOX_HOST_FALLBACK) で吸収され、それでも駄目なら例外が伝播
+    して逐次時と同じくジョブが落ちる。
+    """
+    results: list = [None] * len(lines)
+    lock = threading.Lock()
+    state = {"next": 0, "done": 0}
+
+    def worker(host: str) -> None:
+        with VoiceVoxClient(host) as vv:
+            while True:
+                with lock:
+                    if state["next"] >= len(lines):
+                        return
+                    i = state["next"]
+                    state["next"] += 1
+                label, text = lines[i]
+                results[i] = vv.synthesize_line(text, ids[label])
+                with lock:
+                    state["done"] += 1
+                    n = state["done"]
+                if n % 25 == 0 or n == len(lines):
+                    print(f"  synth {n}/{len(lines)} "
+                          f"({time.perf_counter() - t0:.0f}s)", flush=True)
+
+    with ThreadPoolExecutor(max_workers=len(hosts)) as ex:
+        futures = [ex.submit(worker, h) for h in hosts]
+        for f in futures:
+            f.result()
+    return results
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("script", help="原稿テキスト（話者: 台詞 の形式）")
@@ -282,18 +323,26 @@ def main() -> None:
     print(f"script: {len(lines)} lines, {sum(len(t) for _, t in lines)} chars"
           f" (skipped {skipped} non-dialogue lines)")
 
-    host = host_from_env()
-    print(f"VOICEVOX_HOST = {host}")
     wavs: list[bytes] = []
     t0 = time.perf_counter()
-    with VoiceVoxClient(host) as vv:
-        print(f"engine version: {vv.version()}")
-        ids = resolve_speakers(vv)
-        for i, (label, text) in enumerate(lines, start=1):
-            wavs.append(vv.synthesize_line(text, ids[label]))
-            if i % 25 == 0 or i == len(lines):
-                print(f"  synth {i}/{len(lines)} "
-                      f"({time.perf_counter() - t0:.0f}s)", flush=True)
+    hosts = hosts_from_env()
+    if len(hosts) >= 2:
+        print(f"VOICEVOX_HOSTS = {', '.join(hosts)} (pool x{len(hosts)})")
+        with VoiceVoxClient(hosts[0]) as vv:
+            print(f"engine version: {vv.version()}")
+            ids = resolve_speakers(vv)
+        wavs = _synth_pool(lines, ids, hosts, t0)
+    else:
+        host = host_from_env()
+        print(f"VOICEVOX_HOST = {host}")
+        with VoiceVoxClient(host) as vv:
+            print(f"engine version: {vv.version()}")
+            ids = resolve_speakers(vv)
+            for i, (label, text) in enumerate(lines, start=1):
+                wavs.append(vv.synthesize_line(text, ids[label]))
+                if i % 25 == 0 or i == len(lines):
+                    print(f"  synth {i}/{len(lines)} "
+                          f"({time.perf_counter() - t0:.0f}s)", flush=True)
     wav_bytes, duration = concat_wavs(wavs, args.gap)
     out = Path(args.out)
     # 最終MP3は仮名 (.part.mp3) に書き切ってから os.replace で差し替える。
