@@ -42,6 +42,55 @@ from job_common import build_word_sheet, fetch_latest_article, load_blog_used, l
 SLOTS = {"12": ("12時", "こんにちは"), "15": ("15時", "こんにちは"),
          "18": ("18時", "こんばんは"), "21": ("21時", "こんばんは")}
 
+# AKIBAピックアップの使用済み管理 (2026-11-29 変更):
+# 使ってから7日たった記事は再び選べるようにする (週末の在庫切れ対策)。
+# state の akiba_used は [{url, date}] 形式で持ち、旧形式 (URL文字列だけ)
+# は日付なし = 失効済みとして移行する。
+AKIBA_USED_EXPIRE_DAYS = 7
+
+
+def _akiba_used_entries(state: dict) -> list[dict]:
+    """state の akiba_used を [{url, date}] に正規化して返す。"""
+    entries = []
+    for e in state.get("akiba_used", []):
+        if isinstance(e, str):
+            entries.append({"url": e, "date": ""})
+        elif isinstance(e, dict) and e.get("url"):
+            entries.append({"url": e["url"], "date": e.get("date", "")})
+    return entries
+
+
+def _akiba_active_used(state: dict, today) -> set[str]:
+    """失効していない (7日以内の) 使用済み URL の集合を返す。"""
+    active = set()
+    for e in _akiba_used_entries(state):
+        try:
+            used_on = datetime.strptime(e["date"], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            continue  # 日付なし・不正は失効済みとして扱う
+        if (today - used_on).days < AKIBA_USED_EXPIRE_DAYS:
+            active.add(e["url"])
+    return active
+
+
+def _pick_akiba(akiba_mod, state: dict, today) -> list[dict]:
+    """AKIBAピックアップを取る。未使用が尽きたら、使用済みを古い順に
+    開放して再試行する (安全弁。セール除外は akiba 側で維持される)。"""
+    active_used = _akiba_active_used(state, today)
+    arts = akiba_mod.pick_with_bodies(active_used)
+    if arts or not active_used:
+        return arts
+    entries = sorted(_akiba_used_entries(state), key=lambda x: x["date"])
+    for quota in (1, 5, 15, len(entries)):
+        released = set(active_used)
+        for e in entries[:quota]:
+            released.discard(e["url"])
+        arts = akiba_mod.pick_with_bodies(released)
+        if arts:
+            log("akiba: unused exhausted; reused oldest articles")
+            return arts
+    return arts
+
 
 def fetch_friend_article(feed_url: str) -> dict:
     """友人のブログ (WordPress) の RSS から最新記事を1件取る。
@@ -158,7 +207,7 @@ def main() -> None:
     akiba_arts: list[dict] = []
     akiba_path = work / "akiba.json"
     try:
-        akiba_arts = akiba_mod.pick_with_bodies(set(state.get("akiba_used", [])))
+        akiba_arts = _pick_akiba(akiba_mod, state, datetime.now().date())
         log(f"akiba: {[a['title'][:30] for a in akiba_arts]}")
     except Exception as e:
         log(f"akiba fetch failed ({e}); skipping corner")
@@ -290,9 +339,11 @@ def main() -> None:
     save_podcast_episode(mp3, sidecar, "\n".join(desc_lines))
 
     state["next_index"] = (idx + 3) % len(pool)
-    if akiba_arts:  # 使った記事は次回から選ばない (直近200件だけ保持)
-        used_list = list(state.get("akiba_used", []))
-        used_list += [a["link"] for a in akiba_arts]
+    if akiba_arts:  # 使った記事は7日間は選ばない (直近200件だけ保持)
+        today_str = datetime.now().date().isoformat()
+        used_list = _akiba_used_entries(state)
+        used_list += [{"url": a["link"], "date": today_str}
+                      for a in akiba_arts]
         state["akiba_used"] = used_list[-200:]
     if fetched_article and fetched_article.get("url"):
         # 読んだ記事は次回から選ばない (番組間で共有、AKIBA と同じ流儀)
