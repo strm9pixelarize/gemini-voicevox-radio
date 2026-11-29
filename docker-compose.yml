@@ -15,6 +15,8 @@ services:
     environment:
       TZ: Asia/Tokyo
       VOICEVOX_HOST: http://192.168.108.201:50021
+      # 長編の行分散プール (2026-11-30 本番適用)。未設定時は逐次合成
+      VOICEVOX_HOSTS: http://192.168.108.201:50021,http://192.168.108.201:50022,http://192.168.108.201:50023,http://192.168.108.201:50024
       SPOT_OUT_DIR: /data/output
       SPOT_ASSETS_DIR: /data/assets
       SPOT_STATE_FILE: /data/state/scheduler_state.json
