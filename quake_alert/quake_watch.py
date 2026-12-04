@@ -70,10 +70,10 @@ def fetch(api_base: str) -> list[dict]:
     return items
 
 
-def notify_discord(text: str) -> None:
+def notify_discord(text: str) -> bool:
     url = os.environ.get("DISCORD_WEBHOOK_URL", "")
     if not url:
-        return
+        return False
     try:
         req = urllib.request.Request(
             url,
@@ -83,11 +83,13 @@ def notify_discord(text: str) -> None:
                      # 403 で弾くことがあるため明示する
                      "User-Agent": "quake-alert/1.0"})
         urllib.request.urlopen(req, timeout=10).read()
+        return True
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")[:200]
         log(f"Discord 通知に失敗: {e} / {body}")
     except Exception as e:
         log(f"Discord 通知に失敗: {e}")
+    return False
 
 
 def max_scale_to(event: dict) -> float:
@@ -155,7 +157,21 @@ def main() -> None:
     ap.add_argument("--once", action="store_true", help="1回だけ実行")
     ap.add_argument("--broadcast", action="store_true",
                     help="検出時に実際に割り込み放送する")
+    ap.add_argument("--test-notify", action="store_true",
+                    help="Discord にテスト通知を送って終了する")
     args = ap.parse_args()
+
+    if args.test_notify:
+        if not os.environ.get("DISCORD_WEBHOOK_URL"):
+            log("DISCORD_WEBHOOK_URL が設定されていません")
+            raise SystemExit(1)
+        ok = notify_discord(
+            "【テスト通知】緊急地震速報ウォッチャーからのテストです。"
+            "この通知が届いていれば Webhook 設定は正常です。")
+        if ok:
+            log("テスト通知を送信しました (Discord を確認してください)")
+            return
+        raise SystemExit(1)
 
     api_base = os.environ.get("QUAKE_API_BASE", PROD_API).rstrip("/")
     interval = float(os.environ.get("QUAKE_INTERVAL", "10"))
