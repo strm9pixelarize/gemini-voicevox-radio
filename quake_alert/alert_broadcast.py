@@ -23,11 +23,13 @@ VOICEVOX 合成) →固定文→締め、を途切れなく送出する。
 from __future__ import annotations
 
 import argparse
+import base64
 import collections
 import json
 import os
 import queue
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -186,33 +188,99 @@ def feed_details(pacer: Pacer, q: "queue.Queue") -> None:
         pacer.gap(0.35)
 
 
+def stream_config() -> dict:
+    """Streamer 接続情報を環境変数から読む (不足はここで止める)。"""
+    cfg = {
+        "host": os.environ.get("QUAKE_STREAM_HOST", "192.168.108.200"),
+        "port": os.environ.get("QUAKE_STREAM_PORT", ""),
+        "mount": os.environ.get("QUAKE_STREAM_MOUNT", ""),
+        "user": os.environ.get("QUAKE_STREAM_USER", ""),
+        "password": os.environ.get("QUAKE_STREAM_PASSWORD", ""),
+    }
+    missing = [k for k in ("port", "mount", "user", "password")
+               if not cfg[k]]
+    if missing:
+        raise SystemExit("Streamer 接続情報が不足しています: "
+                         + ", ".join("QUAKE_STREAM_" + k.upper()
+                                     for k in missing)
+                         + " (AzuraCast の Streamer 設定で確認)")
+    if not cfg["mount"].startswith("/"):
+        cfg["mount"] = "/" + cfg["mount"]
+    return cfg
+
+
+def connect_source(cfg: dict) -> socket.socket:
+    """Icecast SOURCE ハンドシェイクで Streamer として接続する。
+
+    ffmpeg の icecast 出力はマウント "/" を「未指定」として拒否するが、
+    AzuraCast のマウントは "/" が正規の値 (局の接続情報に表示される)。
+    DJ ソフト (BUTT 等) と同じ SOURCE プロトコルを直接喋ることで、
+    マウント "/" のまま接続できるようにする。
+    """
+    auth = base64.b64encode(
+        f"{cfg['user']}:{cfg['password']}".encode()).decode()
+    sock = socket.create_connection((cfg["host"], int(cfg["port"])),
+                                    timeout=15)
+    request = (
+        f"SOURCE {cfg['mount']} HTTP/1.0\r\n"
+        f"Authorization: Basic {auth}\r\n"
+        "User-Agent: quake-alert/0.1\r\n"
+        "Content-Type: audio/mpeg\r\n"
+        "ice-name: Emergency Alert\r\n"
+        "ice-public: 0\r\n"
+        "ice-audio-info: samplerate=24000;channels=1;bitrate=96\r\n"
+        "\r\n"
+    )
+    sock.sendall(request.encode())
+    sock.settimeout(15)
+    buf = b""
+    while (b"\r\n\r\n" not in buf and b"\n\n" not in buf
+           and len(buf) < 65536):
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+    status = buf.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
+    if " 200" not in status:
+        sock.close()
+        raise BroadcastError(f"Streamer 接続が拒否されました: {status}")
+    log(f"Streamer 接続 OK ({status})")
+    sock.settimeout(None)
+    return sock
+
+
+def _pump_to_socket(proc: subprocess.Popen, sock: socket.socket) -> None:
+    """ffmpeg がエンコードした MP3 をソケットへ流し続ける。"""
+    try:
+        while True:
+            data = proc.stdout.read1(8192)
+            if not data:
+                break
+            sock.sendall(data)
+    except OSError as e:
+        log(f"Streamer 送信エラー: {e}")
+        _stop.set()
+    finally:
+        try:
+            sock.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
 def start_ffmpeg(dry_run: str | None) -> subprocess.Popen:
     if dry_run:
         cmd = ["ffmpeg", "-y", "-v", "warning",
                "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
                "-c:a", "libmp3lame", "-b:a", "128k", dry_run]
     else:
-        host = os.environ.get("QUAKE_STREAM_HOST", "192.168.108.200")
-        port = os.environ.get("QUAKE_STREAM_PORT", "")
-        mount = os.environ.get("QUAKE_STREAM_MOUNT", "")
-        user = os.environ.get("QUAKE_STREAM_USER", "")
-        password = os.environ.get("QUAKE_STREAM_PASSWORD", "")
-        missing = [k for k, v in
-                   (("QUAKE_STREAM_PORT", port), ("QUAKE_STREAM_MOUNT", mount),
-                    ("QUAKE_STREAM_USER", user),
-                    ("QUAKE_STREAM_PASSWORD", password)) if not v]
-        if missing:
-            raise SystemExit("Streamer 接続情報が不足しています: "
-                             + ", ".join(missing)
-                             + " (AzuraCast の Streamer 設定で確認)")
-        mount = mount if mount.startswith("/") else "/" + mount
-        url = f"icecast://{user}:{password}@{host}:{port}{mount}"
+        # エンコードだけ ffmpeg に任せ、送出は connect_source のソケット
         cmd = ["ffmpeg", "-v", "warning",
                "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
-               "-c:a", "libmp3lame", "-b:a", "96k", "-f", "mp3", url]
+               "-c:a", "libmp3lame", "-b:a", "96k", "-f", "mp3", "pipe:1"]
     log("ffmpeg 起動: " + ("dry-run -> " + str(dry_run) if dry_run
-                           else "Streamer 接続"))
+                           else "エンコード開始"))
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE)
     threading.Thread(target=_pump_stderr, args=(proc,), daemon=True).start()
     return proc
@@ -281,14 +349,18 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *a: _stop.set())
     signal.signal(signal.SIGINT, lambda *a: _stop.set())
     proc = None
+    sock = None
     failed: BroadcastError | None = None
     try:
         proc = start_ffmpeg(args.dry_run)
-        time.sleep(0.8)  # 接続エラー等は起動直後に出る
+        time.sleep(0.8)  # 起動エラー等は直後に出る
         if proc.poll() is not None:
             raise BroadcastError(
-                f"ffmpeg が起動直後に終了しました (rc={proc.returncode})。"
-                "Streamer 接続情報 (ポート/マウント/認証) を確認してください")
+                f"ffmpeg が起動直後に終了しました (rc={proc.returncode})")
+        if not args.dry_run:
+            sock = connect_source(stream_config())
+            threading.Thread(target=_pump_to_socket, args=(proc, sock),
+                             daemon=True).start()
         pacer = Pacer(proc.stdin,
                       float(os.environ.get("QUAKE_MAX_SEC", "240")))
         q: "queue.Queue" = queue.Queue()
@@ -321,6 +393,12 @@ def main() -> None:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 log("ffmpeg を強制終了しました")
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            log("Streamer 切断")
         LOCK_FILE.unlink(missing_ok=True)
     if failed is not None:
         sys.exit(1)

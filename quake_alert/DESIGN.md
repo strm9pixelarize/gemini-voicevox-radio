@@ -77,9 +77,12 @@ P2P地震情報 API ──(10秒ポーリング)──> quake_watch.py (検知�
 
 ## 放送エンジン (途切れないための仕組み)
 
-- Streamer 接続は ffmpeg の icecast 出力で行う:
-  `ffmpeg -f s16le -ar 24000 -ac 1 -i pipe:0 -c:a libmp3lame -b:a 96k
-   -f mp3 icecast://<user>:<pass>@<host>:<port>/<mount>`
+- Streamer 接続は **Icecast SOURCE プロトコルを直接喋る** (自前ソケット)。
+  ffmpeg の icecast 出力はマウント "/" を「未指定」として拒否するが、
+  AzuraCast のマウントは "/" が正規の値 (局の接続情報画面に表示される。
+  2026-12-05 の実地テストで確認)。そのため、エンコードだけ ffmpeg に
+  任せ (PCM → MP3 を stdout へ)、接続と送出は DJ ソフト (BUTT 等) と
+  同じ `SOURCE / HTTP/1.0` ハンドシェイクで行う。
 - 音声は VOICEVOX のネイティブ形式 (24kHz / 16bit / mono PCM) のまま流す。
   サンプリング変換を挟まないので構成が単純。局側の形式変換は
   AzuraCast (Liquidsoap) が引き継ぎ時に行う。
