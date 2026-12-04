@@ -112,5 +112,44 @@ P2P地震情報 API ──(10秒ポーリング)──> quake_watch.py (検知�
 
 | 変数 | 内容 |
 |------|------|
-| `VOICEVOX_HOST` / `VOICEVOX_HOSTS` | 合成先 (ラジオ側と同
-...[truncated 2056 chars]
+| `VOICEVOX_HOST` / `VOICEVOX_HOSTS` | 合成先 (ラジオ側と同じ) |
+| `QUAKE_SPEAKER` | 話者 id (既定 2) |
+| `QUAKE_STREAM_HOST` | AzuraCast のホスト (既定 192.168.108.200) |
+| `QUAKE_STREAM_PORT` | Streamer 接続ポート |
+| `QUAKE_STREAM_MOUNT` | マウント名 (この局では `/`) |
+| `QUAKE_STREAM_USER` / `QUAKE_STREAM_PASSWORD` | Streamer 認証情報 |
+| `QUAKE_AZURACAST_API` | DJ放送中ガード用の API ベース (既定 `http://192.168.108.200/api`) |
+| `QUAKE_STATION_SHORTCODE` | ガード対象の局 (既定 `nerurus_room_rest`) |
+| `QUAKE_API_BASE` | 検知 API (本番/サンドボックス切替) |
+| `QUAKE_MIN_SCALE_TO` | 発動する最大予測震度の下限 (既定 45) |
+| `DISCORD_WEBHOOK_URL` | 検出時の通知先 (任意) |
+
+## テスト手順
+
+1. `python3 prepare_assets.py` でアセットを作る
+2. `python3 alert_broadcast.py --test --dry-run /tmp/test.mp3` で
+   音声だけ確認する (実エンジンで約25秒)
+3. Streamer 接続情報を環境変数に入れて
+   `python3 alert_broadcast.py --test` で実接続し、引き継ぎと
+   AutoDJ への復帰を確認する
+4. 検知は `QUAKE_API_BASE` をサンドボックスにして
+   `python3 quake_watch.py --once` で確認できる
+
+## 本番運用 (2026-12-05 決定・設置)
+
+- 発動範囲: **警報級 (最大予測震度5弱以上) は全国どこでも** (優が決定)
+- 常駐: ホスト (op3060m) の systemd サービス `quake-watch` として
+  `quake_watch.py --broadcast` を動かす。同梱の `quake-watch.service` と
+  `quake-watch.env.example` (→ `quake-watch.env`、chmod 600) を使う。
+  ログは `journalctl -u quake-watch -f` で追える
+- **DJ放送中ガード**: 放送直前に AzuraCast の nowplaying API
+  (`/api/nowplaying/<shortcode>`) を確認し、生放送中の Streamer が
+  いれば割り込まずに見送る (ログに残る)。判定に失敗した場合は放送を
+  優先する (警告ログのみ)。手動テストでガードを外す場合は
+  `alert_broadcast.py --force`
+
+## 未決事項・将来
+
+- 551 (地震情報) を使った「続報スポット」(確定震度の読み上げ)
+- 検知の WebSocket 化 (P2P の /ws、遅延短縮)
+- 複数局への同時割り込み (現在は id=11 のみ)

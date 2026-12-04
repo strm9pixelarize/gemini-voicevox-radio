@@ -34,6 +34,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -297,6 +298,33 @@ def _pump_stderr(proc: subprocess.Popen) -> None:
         pass
 
 
+def dj_live_check() -> str | None:
+    """生放送中の Streamer がいれば、その名前を返す。
+
+    人間 (または他の Streamer) の生放送を速報で奪わないためのガード。
+    生放送が無ければ None。判定に失敗した場合も None を返して放送を
+    優先する (警告だけログに残す)。AzuraCast 本体が落ちている場合は
+    どのみち接続段で失敗する。
+    """
+    base = os.environ.get("QUAKE_AZURACAST_API",
+                          "http://192.168.108.200/api").rstrip("/")
+    shortcode = os.environ.get("QUAKE_STATION_SHORTCODE",
+                               "nerurus_room_rest")
+    url = f"{base}/nowplaying/{shortcode}"
+    try:
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "quake-alert/0.1"})
+        with urllib.request.urlopen(req, timeout=8) as res:
+            data = json.loads(res.read().decode("utf-8"))
+    except Exception as e:
+        log(f"DJ放送チェックに失敗 (放送を続行します): {e}")
+        return None
+    live = data.get("live") or {}
+    if live.get("is_live"):
+        return live.get("streamer_name") or "(名前不明)"
+    return None
+
+
 def acquire_lock() -> None:
     if LOCK_FILE.exists():
         try:
@@ -315,6 +343,8 @@ def main() -> None:
                     help="組み込みのテストイベントを使う")
     ap.add_argument("--dry-run", metavar="OUT.mp3",
                     help="Streamer 接続せずファイルに書き出す")
+    ap.add_argument("--force", action="store_true",
+                    help="DJ放送中ガードを無効化する (手動テスト用)")
     args = ap.parse_args()
 
     if args.test:
@@ -344,6 +374,12 @@ def main() -> None:
         os.environ.get("VOICEVOX_HOST", "http://192.168.108.201:50021")
     vv = VoiceVox([h.strip() for h in hosts_env.split(",") if h.strip()],
                   speaker=int(os.environ.get("QUAKE_SPEAKER", "2")))
+
+    if not args.dry_run and not args.force:
+        live_name = dj_live_check()
+        if live_name is not None:
+            log(f"DJ放送中のため見送ります (streamer: {live_name})")
+            return
 
     acquire_lock()
     signal.signal(signal.SIGTERM, lambda *a: _stop.set())

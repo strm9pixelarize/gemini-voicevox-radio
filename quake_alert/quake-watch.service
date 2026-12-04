@@ -1,0 +1,16 @@
+[Unit]
+Description=Quake Alert Watcher (EEW -> AzuraCast streamer interrupt)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=strm_pixelarize
+WorkingDirectory=/DATA/AppData/azuracast_program/quake_alert
+EnvironmentFile=/DATA/AppData/azuracast_program/quake_alert/quake-watch.env
+ExecStart=/usr/bin/python3 /DATA/AppData/azuracast_program/quake_alert/quake_watch.py --broadcast
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
