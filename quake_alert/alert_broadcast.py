@@ -23,6 +23,7 @@ VOICEVOX 合成) →固定文→締め、を途切れなく送出する。
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import queue
@@ -62,6 +63,11 @@ SAMPLE_EVENT = {
 }
 
 _stop = threading.Event()
+_ffmpeg_tail: "collections.deque[str]" = collections.deque(maxlen=30)
+
+
+class BroadcastError(Exception):
+    """放送をきれいに中断するための例外 (トレースバックを出さない)。"""
 
 
 def log(msg: str) -> None:
@@ -124,8 +130,14 @@ class Pacer:
             if self.done:
                 return
             part = pcm[i:i + chunk]
-            self.sink.write(part)
-            self.sink.flush()
+            try:
+                self.sink.write(part)
+                self.sink.flush()
+            except (BrokenPipeError, ConnectionResetError) as e:
+                _stop.set()
+                raise BroadcastError(
+                    "ffmpeg への送出が切断されました"
+                    " (Streamer 接続に失敗した可能性)") from e
             self.written_sec += len(part) / BYTES_PER_SEC
             target = self.start + self.written_sec
             delay = target - time.monotonic()
@@ -200,7 +212,21 @@ def start_ffmpeg(dry_run: str | None) -> subprocess.Popen:
                "-c:a", "libmp3lame", "-b:a", "96k", "-f", "mp3", url]
     log("ffmpeg 起動: " + ("dry-run -> " + str(dry_run) if dry_run
                            else "Streamer 接続"))
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+    threading.Thread(target=_pump_stderr, args=(proc,), daemon=True).start()
+    return proc
+
+
+def _pump_stderr(proc: subprocess.Popen) -> None:
+    """ffmpeg の stderr を表示しつつ、末尾をエラー報告用に保持する。"""
+    try:
+        for raw in proc.stderr:
+            line = raw.decode("utf-8", "replace").rstrip()
+            _ffmpeg_tail.append(line)
+            print(f"  [ffmpeg] {line}", flush=True)
+    except Exception:
+        pass
 
 
 def acquire_lock() -> None:
@@ -255,8 +281,14 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *a: _stop.set())
     signal.signal(signal.SIGINT, lambda *a: _stop.set())
     proc = None
+    failed: BroadcastError | None = None
     try:
         proc = start_ffmpeg(args.dry_run)
+        time.sleep(0.8)  # 接続エラー等は起動直後に出る
+        if proc.poll() is not None:
+            raise BroadcastError(
+                f"ffmpeg が起動直後に終了しました (rc={proc.returncode})。"
+                "Streamer 接続情報 (ポート/マウント/認証) を確認してください")
         pacer = Pacer(proc.stdin,
                       float(os.environ.get("QUAKE_MAX_SEC", "240")))
         q: "queue.Queue" = queue.Queue()
@@ -274,6 +306,9 @@ def main() -> None:
         pacer.gap(0.3)
         pacer.write(assets["fixed_3"])
         log(f"送出完了: {pacer.written_sec:.1f}s")
+    except BroadcastError as e:
+        failed = e
+        log(f"ERROR: {e}")
     finally:
         if proc is not None:
             try:
@@ -287,6 +322,8 @@ def main() -> None:
                 proc.kill()
                 log("ffmpeg を強制終了しました")
         LOCK_FILE.unlink(missing_ok=True)
+    if failed is not None:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
