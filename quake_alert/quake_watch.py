@@ -78,8 +78,14 @@ def notify_discord(text: str) -> None:
         req = urllib.request.Request(
             url,
             data=json.dumps({"content": text}).encode("utf-8"),
-            headers={"Content-Type": "application/json"})
+            headers={"Content-Type": "application/json",
+                     # Discord (Cloudflare) は Python 既定 UA を
+                     # 403 で弾くことがあるため明示する
+                     "User-Agent": "quake-alert/1.0"})
         urllib.request.urlopen(req, timeout=10).read()
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:200]
+        log(f"Discord 通知に失敗: {e} / {body}")
     except Exception as e:
         log(f"Discord 通知に失敗: {e}")
 
