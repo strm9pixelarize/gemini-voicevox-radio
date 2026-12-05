@@ -1,0 +1,8 @@
+# 秘密情報 (Streamer パスワード・Discord Webhook URL を含むため絶対にコミットしない)
+quake-watch.env
+
+# 実行時に生成・更新されるファイル
+state/
+spool/
+assets/
+__pycache__/

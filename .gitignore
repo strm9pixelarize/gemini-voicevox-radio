@@ -12,3 +12,5 @@ state/*.json
 bench_voicevox.py
 
 __pycache__/
+
+nemurenai_probe.py
