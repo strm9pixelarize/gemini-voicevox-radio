@@ -49,6 +49,30 @@ GAP_SEC = 0.35
 CAST = {"めたん": "四国めたん", "つむぎ": "春日部つむぎ", "ずんだもん": "ずんだもん",
         "ひまり": "冥鳴ひまり", "はう": "雨晴はう", "トバリ": "夜語トバリ",
         "そら": "九州そら", "もち子": "もち子さん", "龍星": "青山龍星"}
+# クレジット表記用の英語名 (cast フッターの EN 表示)。CAST に居て
+# ここに無いキャラは日本語名のまま出る。配役を足したらここにも足す。
+CAST_EN = {"四国めたん": "Shikoku Metan", "春日部つむぎ": "Kasukabe Tsumugi",
+           "ずんだもん": "Zundamon", "冥鳴ひまり": "Meimei Himari",
+           "雨晴はう": "Amehare Hau", "夜語トバリ": "Yogataru Tobari",
+           "九州そら": "Kyushu Sora", "もち子さん": "Mochiko-san",
+           "青山龍星": "Aoyama Ryusei"}
+
+
+def credits_payload() -> dict:
+    """VOICEVOX クレジット一覧 (CAST が名簿の正本)。
+
+    scheduler が起動時に output/credits.json へ書き出し、cast の
+    フッターが読んで表示する。ニュース・スポットの話者も CAST 内
+    (めたん/つむぎ/ずんだもん) なので、この一覧で全番組を賄える。
+    """
+    names: list[str] = []
+    for char_name in CAST.values():
+        if char_name not in names:
+            names.append(char_name)
+    return {
+        "credits": [{"name": n, "name_en": CAST_EN.get(n, n)} for n in names],
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
 LINE_RE = re.compile(r"^(めたん|つむぎ|ずんだもん|ひまり|はう|トバリ|そら|もち子|龍星):\s*(.+)$")
 
 

@@ -81,6 +81,27 @@ def log(msg: str) -> None:
     print(f"[{datetime.now().isoformat(timespec='seconds')}] {msg}", flush=True)
 
 
+def write_credits(out_dir: Path) -> None:
+    """配役辞書から credits.json を書き出す (cast フッター表示用)。
+
+    配役の変更は pull + scheduler 再起動が前提の運用なので、起動時の
+    生成で足りる。失敗しても scheduler は止めず、ログだけ残す
+    (cast 側は固定文フォールバックで表示を守る)。
+    """
+    try:
+        from synthesize_program import credits_payload
+        payload = credits_payload()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        tmp = out_dir / ".credits.json.part"
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        os.replace(tmp, out_dir / "credits.json")
+        log(f"credits.json written: {len(payload['credits'])} characters "
+            f"-> {out_dir / 'credits.json'}")
+    except Exception as e:
+        log(f"credits.json write FAILED: {e}")
+
+
 def load_state(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -129,6 +150,8 @@ def main() -> int:
     state = load_state(state_file)
     log(f"scheduler start: jobs={JOBS} out={out_dir} assets={assets_dir} "
         f"VOICEVOX_HOST={os.environ.get('VOICEVOX_HOST', '(unset)')}")
+    # サイドカー JSON と同じ場所に置く (cast の /data/ で見える場所)
+    write_credits(Path(os.environ.get("PROGRAM_OUT_DIR", str(out_dir))))
     while True:
         now = datetime.now()
         for minute, kind in JOBS:
