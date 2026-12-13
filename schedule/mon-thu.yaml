@@ -4,12 +4,13 @@
 #   gadget = ガジェットマニア (run_program_job.py)
 #   blog   = ブログトーク (run_blog_job.py)
 #   jisaba = 自鯖のある生活 (run_jisaba_job.py)
+#   nichijo = ねるるの日常 (run_nichijo_job.py)
 #   none   = 生成しない
 slots:
   "12": blog    # ブログトーク
   "15": gadget  # ガジェットマニア
   "18": jisaba  # 自鯖のある生活
-  "21": gadget  # 本来は「ねるるの日常」。同上
+  "21": nichijo  # ねるるの日常
 
 # ポッドキャストのフィード名 (番組ごとに分ける。
 # AzuraCast 側のポッドキャスト名と一致させる。scheduler は読まない)
@@ -17,3 +18,4 @@ podcasts:
   gadget: ガジェットマニア
   jisaba: 自鯖のある生活
   blog: ブログトーク
+  nichijo: ねるるの日常
