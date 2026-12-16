@@ -5,8 +5,10 @@
 #   blog   = ブログトーク (run_blog_job.py)
 #   jisaba = 自鯖のある生活 (run_jisaba_job.py)
 #   nichijo = ねるるの日常 (run_nichijo_job.py)
+#   gadgetlab = Neruru's Gadget Lab (run_gadgetlab_job.py、深夜2時・英語)
 #   none   = 生成しない
 slots:
+  "02": gadgetlab  # Neruru's Gadget Lab (深夜2時・英語)
   "12": blog    # ブログトーク
   "15": gadget  # ガジェットマニア
   "18": jisaba  # 自鯖のある生活
@@ -19,3 +21,4 @@ podcasts:
   jisaba: 自鯖のある生活
   blog: ブログトーク
   nichijo: ねるるの日常
+  gadgetlab: Neruru's Gadget Lab

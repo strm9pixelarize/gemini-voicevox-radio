@@ -1,6 +1,7 @@
 # 日曜の編成
 # 値の意味は mon-thu.yaml のヘッダ参照。
 slots:
+  "02": gadgetlab  # Neruru's Gadget Lab (深夜2時・英語)
   "12": gadget  # 本来は「お昼、何食べる？」。生成器ができたら差し替える
   "15": gadget  # ガジェットマニア
   "18": gadget  # 本来は「いま、このインディーズバンドが熱い！！！」。同上
@@ -10,3 +11,4 @@ slots:
 # AzuraCast 側のポッドキャスト名と一致させる。scheduler は読まない)
 podcasts:
   gadget: ガジェットマニア
+  gadgetlab: Neruru's Gadget Lab

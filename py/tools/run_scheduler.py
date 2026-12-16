@@ -35,8 +35,12 @@ JOBS = [(10, "traffic"), (40, "weather")]  # (生成する分, 種別) 放送の
 # 遅い日 (生成16分) の余裕がほぼ無いので :20 に置く (2026-11-28 変更)。
 # 通常8分・遅くても16分程度の生成なら :36 までに終わり、:40 の天気
 # スポットにも掛からない。
+# 深夜2時枠 (gadgetlab) だけは放送60分前の1:00開始。英語合成は
+# Kokoro のローカル並列合成で、VOICEVOX より時間がかかるため
+# 余裕を持たせる (2026-12-16 追加)。
 # どの番組を生成するかは当日の曜日で schedule/*.yaml を引いて決める
-GRID_TIMES = [(11, 20, "12"), (14, 20, "15"), (17, 20, "18"), (20, 20, "21")]
+GRID_TIMES = [(1, 0, "02"), (11, 20, "12"), (14, 20, "15"),
+              (17, 20, "18"), (20, 20, "21")]
 DAY_FILES = {0: "mon-thu.yaml", 1: "mon-thu.yaml", 2: "mon-thu.yaml",
              3: "mon-thu.yaml", 4: "fri.yaml", 5: "sat.yaml", 6: "sun.yaml"}
 SCHEDULE_DIR = Path(os.environ.get(
@@ -47,7 +51,9 @@ GRID_PROGRAMS = {"gadget": ("tools/run_program_job.py", "ガジェットマニ�
                  "blog": ("tools/run_blog_job.py", "ブログトーク"),
                  "jisaba": ("tools/run_jisaba_job.py", "自鯖のある生活"),
                  "nemurenai": ("tools/run_nemurenai_job.py", "ねるるの眠れない話"),
-                 "nichijo": ("tools/run_nichijo_job.py", "ねるるの日常")}
+                 "nichijo": ("tools/run_nichijo_job.py", "ねるるの日常"),
+                 "gadgetlab": ("tools/run_gadgetlab_job.py",
+                               "Neruru's Gadget Lab")}
 # ニュース: 長編の無い時間帯を埋める約10分枠 (放送の10分前に生成開始)
 NEWS_JOBS = [(9, 50, "10"), (10, 50, "11"), (12, 50, "13"), (13, 50, "14"),
              (15, 50, "16"), (16, 50, "17"), (18, 50, "19"), (19, 50, "20"),

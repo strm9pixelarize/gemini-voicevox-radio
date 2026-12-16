@@ -1,0 +1,22 @@
+[
+ "This station itself: Neruru's Room runs around the clock from a home server in Japan using AzuraCast, an open-source radio automation system, with AI-generated talk programs produced automatically every day",
+ "EveryWire: turning an old Essential Phone PH-1 into a pocket server with Termux and a proot Ubuntu environment, running real services like a Misskey social server and even a small AzuraCast radio station from the phone",
+ "LED Signage Revival: driving a 128 by 64 LED panel through a 5A-75B receiver card over the DDP protocol, and replacing a headless Chromium renderer with direct Python and Pillow drawing to cut memory use from gigabytes to a 512 megabyte cap",
+ "#Castation*: a homemade Android radio and music player app written in Kotlin with Jetpack Compose and Media3, built for listening to this station and a personal music library",
+ "Planning a custom Android 17 ROM for the Surface Duo 2, a dual-screen foldable phone, starting by securing every possible recovery route before touching the device",
+ "Mirroring a music library from a NAS to local storage every night, and normalizing track loudness with mp3gain during the sync so the radio volume stays even without server-side processing",
+ "A pool of four VOICEVOX text-to-speech engines running in parallel on a sub-server, with a watchdog that restarts an engine when its memory grows too large while idle",
+ "Interrupting the radio with earthquake early warnings: a watcher that follows the P2P earthquake information API and connects to the station as a live DJ source to broadcast an alert when a strong quake is predicted",
+ "The home servers behind the station: a main Ubuntu server and a sub-server, with services published to the internet through Cloudflare Tunnel instead of open ports",
+ "Making original songs with SUNO, an AI music generator, and releasing them as the band After#Light, which also plays on this station",
+ "Studying for Japan's first-class amateur radio license, the highest class, with daily quiz questions and Morse code practice",
+ "#Living*Room.: designing a private, invite-only chat service for a small circle of friends, with no ads, no limits, and the data kept at home",
+ "The AI radio pipeline: scripts written by a large language model, checked by a mechanical proofreader program, voiced by text-to-speech, mixed with background music, and scheduled automatically",
+ "Listener statistics: discovering that about three quarters of this station's human listeners are overseas, which is how this English program was born",
+ "The cast website: a hand-built listening page for the station with song requests, lyrics display, and a program guide, served by a tiny nginx container",
+ "Keeping a radio station running unattended: atomic file replacement so the player never grabs a half-written program, and generation starting well before airtime",
+ "A smartphone as a server experiment: what actually breaks when you run database-backed web services inside proot on Android, and the workarounds that make it work",
+ "Volume wars on internet radio: why ReplayGain had to be turned off on this station after it sent the streaming engine into a CPU spiral, and the sync-time fix that replaced it",
+ "Building a rhythm game called #Music*Crossline. in Godot, where notes travel along lines from the corners of the screen",
+ "Naming things so you can tell what they are: the station's rule that subdomains and services should be understandable at a glance, even if the name gets longer"
+]
