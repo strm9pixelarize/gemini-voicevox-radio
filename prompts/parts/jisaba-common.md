@@ -497,6 +497,25 @@
 - zfs = ゼットエフエス
 - snapshot = スナップショット
 - list = リスト
+- BD = ビーディー
+- Linear = リニア
+- Tape = テープ
+- Open = オープン
+- Bitwarden = ビットワーデン
+- sqlite = エスキューライト
+- FTP = エフティーピー
+- Single = シングル
+- Sign = サイン
+- On = オン
+- OpenID = オープンアイディー
+- Connect = コネクト
+- Security = セキュリティ
+- Assertion = アサーション
+- Markup = マークアップ
+- Language = ランゲージ
+- Lightweight = ライトウェイト
+- Directory = ディレクトリ
+- Access = アクセス
 - 辞書にない略語：単語として読む慣用があるものは慣用読み（例：バイオス、ラム、ロム）、それ以外は1文字ずつ英語の読み方（A＝エー、V＝ブイ、M＝エム、Z＝ゼット）
 - 製品の型番の数字は、素材の "readings" の読みに従う
 
