@@ -131,16 +131,17 @@ def main() -> None:
         synth_cmd += ["--bgm", str(tracks[bgm_idx])]
         state["bgm_index"] = bgm_idx + 1
         log(f"bgm: {tracks[bgm_idx].name} ({bgm_idx + 1}/{len(tracks)})")
-    # イントロ/アウトロは番組フォルダ (gadgetlab/) にあれば付ける
+    # イントロ/アウトロはガジェットマニアと共用 (gadget_mania/)
+    # アートワークもガジェットマニアの英語版で揃えている (2026-12-20)
     if bgm_base is not None:
-        intro = bgm_base / "gadgetlab" / "intro.mp3"
+        intro = bgm_base / "gadget_mania" / "intro.mp3"
         if intro.exists():
             synth_cmd += ["--intro", str(intro)]
-            log("intro: gadgetlab/intro.mp3")
-        outro = bgm_base / "gadgetlab" / "outro.mp3"
+            log("intro: gadget_mania/intro.mp3")
+        outro = bgm_base / "gadget_mania" / "outro.mp3"
         if outro.exists():
             synth_cmd += ["--outro", str(outro)]
-            log("outro: gadgetlab/outro.mp3")
+            log("outro: gadget_mania/outro.mp3")
     # 番組アートワークがあれば、カバーアートとして埋め込む
     art = program_artwork("gadgetlab")
     if art is not None:
