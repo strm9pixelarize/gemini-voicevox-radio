@@ -9,6 +9,7 @@ log.txt
 state/*_work/
 state/*_trial/
 state/*.json
+state/kokoro/*
 
 bench_voicevox.py
 
