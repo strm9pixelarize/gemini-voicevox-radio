@@ -15,7 +15,16 @@
   重複しない
 - ID3 は ffmpeg の -metadata で付け直す (synthesize_program.py と
   同じ流儀)。artist は元の MP3 のものをそのまま引き継ぐ:
-  title=「<番組名> <YYYY-MM-DD>」/ album=<番組名> / date=<YYYY-MM-DD>
+  title=エピソードタイトル (下記) / album=<番組名> / date=<YYYY-MM-DD>
+- エピソードタイトルはアプリ一覧で何の回か分かるよう、サイドカーの
+  お題等から組み立てる (2026-12-24 変更。それ以前は「<番組名>
+  <YYYY-MM-DD>」で中身が分からなかった):
+  日本語番組「<番組名> <M/D>『<お題1>／<お題2>…』」
+  ブログトークはお題が無いので記事タイトル、眠れない話はお題2本＋
+  語りの題名、英語番組は
+  「Neruru's Gadget Lab <M/D> "<topic> / From the Lab: <lab>"」。
+  素材が何も無い回は「<番組名> <M/D>」に落とす。放送用 MP3 の
+  ID3 タイトルには触らない (ポッドキャスト用コピーだけ)
 - エピソード情報のサイドカー JSON を MP3 と同名で隣に置く
   (番組名・枠・生成時刻・尺・説明文)
 
@@ -34,6 +43,56 @@ from pathlib import Path
 def log(msg: str) -> None:
     print(f"[{datetime.now().isoformat(timespec='seconds')}] {msg}",
           flush=True)
+
+
+def _clip(text: str, limit: int) -> str:
+    """1行に整えて limit 字で切り詰める (タイトル用)。"""
+    flat = " ".join(str(text or "").split())
+    if len(flat) <= limit:
+        return flat
+    return flat[:limit].rstrip() + "…"
+
+
+def episode_title(info: dict, date: str) -> str:
+    """サイドカー (info) からエピソードタイトルを組み立てる。
+
+    date は YYYY-MM-DD。表示は M/D に短縮する (年はフィード側の
+    公開日で分かるため)。お題等の素材が無い回は番組名＋日付のみ。
+    """
+    program = str(info.get("program") or "")
+    kind = str(info.get("kind") or "")
+    try:
+        short_date = f"{int(date[5:7])}/{int(date[8:10])}"
+    except (ValueError, IndexError):
+        short_date = date
+    topics = [_clip(t, 28) for t in (info.get("topics") or [])
+              if str(t).strip()]
+
+    if kind == "gadgetlab":
+        # 英語は単語が長い分、日本語より切り詰め上限を緩める
+        parts = [_clip(t, 56) for t in (info.get("topics") or [])[:1]
+                 if str(t).strip()]
+        lab = _clip((info.get("corner") or {}).get("topic", ""), 48)
+        if lab:
+            parts.append(f"From the Lab: {lab}")
+        if parts:
+            return f'{program} {short_date} "{" / ".join(parts)}"'
+        return f"{program} {short_date}"
+
+    if kind == "blog":
+        article = _clip((info.get("blog_pickup") or {}).get("title", ""), 48)
+        if article:
+            return f"{program} {short_date}『{article}』"
+        return f"{program} {short_date}"
+
+    if kind == "nemurenai":
+        story = _clip((info.get("story") or {}).get("title", ""), 28)
+        parts = topics[:2] + ([story] if story else [])
+    else:
+        parts = topics[:3]
+    if parts:
+        return f"{program} {short_date}『{'／'.join(parts)}』"
+    return f"{program} {short_date}"
 
 
 def probe_duration_sec(path: Path) -> float | None:
@@ -62,7 +121,7 @@ def save_episode(mp3: Path, info: dict,
         slot = str(info["slot"])
         generated_at = str(info.get("generated_at") or "")
         date = generated_at[:10] or f"{datetime.now():%Y-%m-%d}"
-        title = f"{program} {date}"
+        title = episode_title(info, date)
         root = Path(os.environ.get("PODCAST_OUT_DIR",
                                    str(mp3.parent / "podcast")))
         dest_dir = root / kind
