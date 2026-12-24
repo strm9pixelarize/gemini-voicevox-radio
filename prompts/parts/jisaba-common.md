@@ -533,6 +533,25 @@
 - etcd = エトシーディー
 - SQLite = エスキューエルライト
 - Playbook = プレイブック
+- Java = ジャバ
+- Bedrock = ベドロック
+- MOD = モッド
+- VRAM = ブイラム
+- XML = エックスエムエル
+- iCalendar = アイカレンダー
+- vCard = ブイカード
+- Radicale = ラディカル
+- Baikal = バイカル
+- DAViCal = ダビカル
+- Large = ラージ
+- Model = モデル
+- Processing = プロセッシング
+- TTL = ティーティーエル
+- DDNS = ディーディーエヌエス
+- CGNAT = シージーナット
+- Carrier = キャリア
+- Grade = グレード
+- NAT = エヌエーティー
 - 辞書にない略語：単語として読む慣用があるものは慣用読み（例：バイオス、ラム、ロム）、それ以外は1文字ずつ英語の読み方（A＝エー、V＝ブイ、M＝エム、Z＝ゼット）
 - 製品の型番の数字は、素材の "readings" の読みに従う
 
