@@ -20,13 +20,32 @@ sleep 1
 python3 -m http.server 8931 --bind 127.0.0.1 --directory /app/page >/dev/null 2>&1 &
 
 # --- 音声: null sink にページの再生音を流し、monitor を ffmpeg で拾う（口パクと完全同期） ---
-pulseaudio --start --exit-idle-time=-1 --log-target=stderr 2>/dev/null || true
-sleep 1
-pactl load-module module-null-sink sink_name=live >/dev/null 2>&1 || true
-pactl set-default-sink live >/dev/null 2>&1 || true
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-root}"
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+if ! pulseaudio --start --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log; then
+  echo "[live] pulseaudio 起動失敗（ログ末尾）:"
+  tail -n 20 /tmp/pulseaudio.log 2>/dev/null
+fi
+# 起動完了待ち（pactl が繋がるまで最大15秒）
+for i in $(seq 1 30); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
+if ! pactl info >/dev/null 2>&1; then
+  echo "[live] 失敗: PulseAudioに接続できません。ログ末尾:"
+  tail -n 30 /tmp/pulseaudio.log 2>/dev/null
+fi
+# null sink が無ければ作る（default.pa でも作るが、念のため二重に保証する）
+if ! pactl list short sinks 2>/dev/null | grep -qw live; then
+  pactl load-module module-null-sink sink_name=live sink_properties=device.description=Live || \
+    echo "[live] module-null-sink のロードに失敗"
+fi
+pactl set-default-sink live || echo "[live] set-default-sink に失敗"
+echo "[live] sinks: $(pactl list short sinks 2>/dev/null | awk '{print $2}' | tr '\n' ' ')"
+echo "[live] sources: $(pactl list short sources 2>/dev/null | awk '{print $2}' | tr '\n' ' ')"
+if ! pactl list short sources 2>/dev/null | grep -qw live.monitor; then
+  echo "[live] 失敗: live.monitor が存在しません（音声キャプチャ不可）"
+fi
 
 start_chromium() {
-  chromium \
+  PULSE_SINK=live chromium \
     --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox \
     --kiosk --window-size="${WIDTH},${HEIGHT}" --window-position=0,0 \
     --autoplay-policy=no-user-gesture-required \
@@ -58,8 +77,14 @@ if [ "${TEST_RECORD:-0}" = "1" ]; then
     -f pulse -i live.monitor \
     "${VENC[@]}" -g $((FPS * 2)) -r "$FPS" \
     -c:a aac -b:a "${AUDIO_BITRATE:-160k}" -ar 44100 -ac 2 \
-    -t "${TEST_SECONDS:-60}" -movflags +faststart "$OUT"
-  echo "[live] テスト録画完了: ${OUT}（ホスト側 data/ フォルダを確認）"
+    -t "${TEST_SECONDS:-60}" -movflags +faststart "$OUT" 2>/tmp/ffmpeg.log
+  FF_CODE=$?
+  if [ "$FF_CODE" -eq 0 ] && [ -s "$OUT" ]; then
+    echo "[live] テスト録画完了: ${OUT}（$(stat -c%s "$OUT") bytes、ホスト側 data/ フォルダを確認）"
+  else
+    echo "[live] テスト録画失敗: ffmpeg code=${FF_CODE} 出力ファイルなし/空。ffmpegログ末尾:"
+    tail -n 30 /tmp/ffmpeg.log
+  fi
   echo "[live] 本番配信に切り替えるには TEST_RECORD を外して再デプロイ"
   sleep infinity
 fi
@@ -77,7 +102,10 @@ while true; do
     -f pulse -i live.monitor \
     "${VENC[@]}" -g $((FPS * 2)) -r "$FPS" \
     -c:a aac -b:a "${AUDIO_BITRATE:-160k}" -ar 44100 -ac 2 \
-    -f flv "${RTMP_URL}/${YT_STREAM_KEY}"
-  echo "[live] ffmpeg 終了 code=$? 5秒後に再試行"
+    -f flv "${RTMP_URL}/${YT_STREAM_KEY}" 2>/tmp/ffmpeg.log
+  FF_CODE=$?
+  echo "[live] ffmpeg 終了 code=${FF_CODE}。ログ末尾:"
+  tail -n 20 /tmp/ffmpeg.log
+  echo "[live] 5秒後に再試行"
   sleep 5
 done
