@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Neruru Live - character overlay demo</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#1a1626; font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif; }
+  #stage { position:relative; width:100vw; height:100vh; }
+  /* 背景: 番組アートワークのぼかし + 夜のグラデーション */
+  #bgArt { position:absolute; inset:-40px; background-size:cover; background-position:center; filter:blur(30px) brightness(.55); transition:background-image 1s; }
+  #bgGrad { position:absolute; inset:0; background:linear-gradient(180deg, rgba(26,22,38,.25), rgba(26,22,38,.75)); }
+  /* キャラ */
+  #charWrap { position:absolute; left:50%; bottom:-2vh; transform:translateX(-50%); height:88vh; aspect-ratio:3/4; }
+  #charBob { width:100%; height:100%; animation:bob 3.2s ease-in-out infinite; transform-origin:50% 100%; }
+  @keyframes bob { 0%,100%{ transform:translateY(0) rotate(-.4deg);} 50%{ transform:translateY(-1.2vh) rotate(.4deg);} }
+  #charImg { width:100%; height:100%; object-fit:contain; display:none; }
+  #charSvg { width:100%; height:100%; }
+  .eye { transform-origin:center; transform-box:fill-box; transition:transform .07s; }
+  #mouth { transform-origin:center; transform-box:fill-box; }
+  /* 上部バー */
+  #topbar { position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:2.2vh 2.5vw; color:#fff; }
+  #station { font-size:2.6vh; font-weight:700; letter-spacing:.08em; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  #station small { display:block; font-size:1.5vh; font-weight:400; opacity:.85; letter-spacing:.2em; }
+  #clockBox { text-align:right; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  #clock { font-size:3.4vh; font-weight:700; font-variant-numeric:tabular-nums; }
+  #listeners { font-size:1.6vh; opacity:.9; }
+  /* 下部: 曲情報 */
+  #songbar { position:absolute; left:2.5vw; right:2.5vw; bottom:3vh; display:flex; gap:1.6vw; align-items:center;
+             background:rgba(20,16,32,.55); border:1px solid rgba(255,255,255,.18); border-radius:2vh; padding:1.6vh 2vw; color:#fff; backdrop-filter:blur(8px); }
+  #art { width:9vh; height:9vh; border-radius:1.2vh; object-fit:cover; background:#332b4a; flex:none; }
+  #songMeta { min-width:0; }
+  #songTitle { font-size:3vh; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #songArtist { font-size:2vh; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.4vh; }
+  #eq { margin-left:auto; display:flex; gap:.35vw; align-items:flex-end; height:5vh; flex:none; }
+  #eq div { width:.7vw; min-width:5px; background:linear-gradient(180deg,#ffd98a,#ff9d7a); border-radius:3px; height:10%; }
+  /* コーナーバッジ・次番組・進行バー (v2) */
+  #cornerBadge { display:inline-block; margin-top:1vh; padding:.45vh 1.1vw; border-radius:999px;
+                 background:var(--accent,#7a6fd0); color:#fff; font-size:1.7vh; font-weight:700;
+                 letter-spacing:.12em; box-shadow:0 4px 18px rgba(0,0,0,.45); transition:background .8s; }
+  #nextProgram { margin-top:.8vh; font-size:1.55vh; opacity:.92; text-shadow:0 2px 10px rgba(0,0,0,.7); }
+  #nextSong { font-size:1.6vh; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.5vh; }
+  #reqBadge { display:none; margin-left:.8vw; padding:.2vh .7vw; border-radius:999px; background:#ff5d8f;
+              font-size:1.5vh; font-weight:700; vertical-align:middle; }
+  #progressWrap { position:absolute; left:2.5vw; right:2.5vw; bottom:1.6vh; height:.55vh;
+                  background:rgba(255,255,255,.22); border-radius:999px; overflow:hidden; }
+  #progress { height:100%; width:0%; background:var(--accent,#ffd98a); border-radius:999px; transition:width 1s linear, background .8s; }
+  #eq div { background:linear-gradient(180deg,var(--accent2,#ffd98a),var(--accent,#ff9d7a)) !important; }
+  #hint { position:absolute; top:12vh; left:50%; transform:translateX(-50%); color:#fff; background:rgba(0,0,0,.55);
+          padding:1vh 2vw; border-radius:1vh; font-size:1.8vh; display:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bgArt"></div><div id="bgGrad"></div>
+
+  <div id="charWrap"><div id="charBob">
+    <!-- 本番キャラ絵に差し替える場合は ?char=画像URL を付けるか、下の CHAR_IMAGE を書き換える -->
+    <img id="charImg" alt="">
+    <svg id="charSvg" viewBox="0 0 600 800" xmlns="http://www.w3.org/2000/svg">
+      <!-- 仮キャラ: ねるる(仮) ヘッドホン少女。パーツ分け済みで口・目だけ動く -->
+      <ellipse cx="300" cy="790" rx="190" ry="26" fill="rgba(0,0,0,.35)"/>
+      <!-- 体: パーカー -->
+      <path id="hoodie" d="M170 800 L185 560 Q190 480 300 472 Q410 480 415 560 L430 800 Z" fill="#7a6fd0"/>
+      <path d="M255 480 L300 560 L345 480 L330 468 L300 512 L270 468 Z" fill="#5d51b8"/>
+      <rect x="238" y="660" width="124" height="86" rx="16" fill="#6a5fc4"/>
+      <circle cx="300" cy="600" r="17" fill="#ffd98a"/>
+      <!-- 首・顔 -->
+      <rect x="278" y="420" width="44" height="70" rx="16" fill="#ffd9c2"/>
+      <ellipse cx="300" cy="320" rx="128" ry="138" fill="#ffe3d0"/>
+      <!-- 髪 -->
+      <path d="M168 330 Q158 160 300 152 Q442 160 432 330 Q436 470 408 520 L388 380 Q392 268 352 232 Q300 268 248 232 Q208 268 212 380 L192 520 Q164 470 168 330 Z" fill="#4a3f78"/>
+      <path d="M212 250 Q300 190 388 250 Q360 205 300 200 Q240 205 212 250Z" fill="#5a4d94"/>
+      <!-- ヘッドホン -->
+      <path d="M176 300 Q182 168 300 162 Q418 168 424 300" fill="none" stroke="#2e2752" stroke-width="22" stroke-linecap="round"/>
+      <rect id="phoneL" x="150" y="288" width="52" height="96" rx="24" fill="#ff9d7a"/>
+      <rect id="phoneR" x="398" y="288" width="52" height="96" rx="24" fill="#ff9d7a"/>
+      <rect x="163" y="306" width="26" height="60" rx="13" fill="#ffb59a"/>
+      <rect x="411" y="306" width="26" height="60" rx="13" fill="#ffb59a"/>
+      <!-- 目 -->
+      <g class="eye" id="eyeL"><ellipse cx="248" cy="338" rx="17" ry="24" fill="#33284f"/><circle cx="254" cy="329" r="6" fill="#fff"/></g>
+      <g class="eye" id="eyeR"><ellipse cx="352" cy="338" rx="17" ry="24" fill="#33284f"/><circle cx="358" cy="329" r="6" fill="#fff"/></g>
+      <!-- 眉・頬・鼻 -->
+      <path d="M228 300 Q248 290 268 300" fill="none" stroke="#4a3f78" stroke-width="6" stroke-linecap="round"/>
+      <path d="M332 300 Q352 290 372 300" fill="none" stroke="#4a3f78" stroke-width="6" stroke-linecap="round"/>
+      <ellipse cx="216" cy="382" rx="24" ry="13" fill="#ffb59a" opacity=".75"/>
+      <ellipse cx="384" cy="382" rx="24" ry="13" fill="#ffb59a" opacity=".75"/>
+      <!-- 口: 音量で開閉 -->
+      <g id="mouth"><ellipse cx="300" cy="398" rx="20" ry="7" fill="#a34a5e"/><ellipse cx="300" cy="403" rx="13" ry="4" fill="#e88aa0"/></g>
+      <!-- 星飾り -->
+      <path d="M392 196 l7 16 17 2 -13 11 4 17 -15 -9 -15 9 4 -17 -13 -11 17 -2Z" fill="#ffd98a"/>
+    </svg>
+  </div></div>
+
+  <div id="topbar">
+    <div id="station">ねるるの日常<small>NERURU'S ROOM - LIVE</small><span id="cornerBadge">♪ ON AIR</span><div id="nextProgram"></div></div>
+    <div id="clockBox"><div id="clock">--:--</div><div id="listeners"></div></div>
+  </div>
+  <div id="hint">クリックで音声開始（OBSでは自動再生されます）</div>
+
+  <div id="songbar">
+    <img id="art" alt="">
+    <div id="songMeta"><div id="songTitle">読み込み中…</div><div id="songArtist"></div><div id="nextSong"></div></div>
+    <span id="reqBadge">REQUEST</span><div id="eq"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+  </div>
+  <div id="progressWrap"><div id="progress"></div></div>
+</div>
+
+<audio id="player" crossorigin="anonymous" preload="none"></audio>
+
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+const STREAM = q.get("stream") || "https://cast.architectural-n.net/listen/nerurus_room_rest/radio.mp3";
+const API    = q.get("api")    || "https://cast.architectural-n.net/api/nowplaying/nerurus_room_rest";
+const DEMO   = q.get("demo") === "1";          // ?demo=1 で疑似音量・疑似曲情報
+const MUTE   = q.get("mute") === "1";          // ?mute=1 で音声はOBS側の別ソースに任せる(口パクは疑似)
+const CHAR_IMAGE = q.get("char") || "";        // 本番キャラ絵URL。空なら仮キャラSVG
+
+const $ = id => document.getElementById(id);
+if (CHAR_IMAGE) { $("charImg").src = CHAR_IMAGE; $("charImg").style.display = "block"; $("charSvg").style.display = "none"; }
+
+/* ---------- 音量取得 ---------- */
+let level = 0;            // 0..1 に正規化した現在の音量
+let analyser = null, freq = null, audioOk = false;
+const player = $("player");
+
+function startAudio() {
+  if (DEMO || MUTE || audioOk) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaElementSource(player);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+    freq = new Uint8Array(analyser.frequencyBinCount);
+    src.connect(analyser); analyser.connect(ctx.destination);
+    player.src = STREAM;
+    player.play().then(() => { audioOk = true; $("hint").style.display = "none"; })
+                 .catch(() => { $("hint").style.display = "block"; });
+  } catch (e) { $("hint").style.display = "block"; }
+}
+document.addEventListener("click", startAudio);
+startAudio();  // OBSブラウザソースでは自動再生が通る
+
+/* CORSで解析が塞がれている/無音が続く場合は疑似口パクにフォールバック */
+let silentFrames = 0, fallback = DEMO || MUTE;
+function sampleLevel(t) {
+  if (analyser && audioOk && !fallback) {
+    analyser.getByteFrequencyData(freq);
+    let sum = 0; for (let i = 2; i < 90; i++) sum += freq[i];   // 声の帯域中心
+    const v = sum / 88 / 255;
+    if (v < 0.004) { if (++silentFrames > 600) fallback = true; } else silentFrames = 0;
+    return Math.min(1, v * 2.6);
+  }
+  // 疑似: 喋りのリズムっぽい揺らぎ
+  const s = Math.sin(t * 0.011) * Math.sin(t * 0.0043 + 1.7) * Math.sin(t * 0.027);
+  return Math.max(0, s) * (0.55 + 0.45 * Math.sin(t * 0.0016));
+}
+
+/* ---------- 口パク・EQ ---------- */
+const mouth = $("mouth"), eqBars = [...document.querySelectorAll("#eq div")];
+let smooth = 0;
+function frame(t) {
+  const target = sampleLevel(t);
+  smooth += (target - smooth) * (target > smooth ? 0.55 : 0.22);   // 開くのは速く、閉じるのは少し遅く
+  const open = 0.18 + smooth * 2.4;
+  mouth.setAttribute("transform", `translate(300 398) scale(1 ${open.toFixed(3)}) translate(-300 -398)`);
+  eqBars.forEach((b, i) => {
+    const v = Math.max(0.08, Math.min(1, smooth * (0.7 + 0.6 * Math.abs(Math.sin(t * 0.006 + i * 1.3)))));
+    b.style.height = (v * 100).toFixed(1) + "%";
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- まばたき ---------- */
+function blink() {
+  document.querySelectorAll(".eye").forEach(e => e.style.transform = "scaleY(0.08)");
+  setTimeout(() => document.querySelectorAll(".eye").forEach(e => e.style.transform = "scaleY(1)"), 130);
+  setTimeout(blink, 1800 + Math.random() * 3200);
+}
+setTimeout(blink, 1200);
+
+/* ---------- 時計 ---------- */
+setInterval(() => {
+  const d = new Date();
+  $("clock").textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}, 1000);
+
+/* ---------- コーナー判定・テーマ・次番組 (v2) ----------
+   nowplaying の playlist 名とタイトルから今のコーナーを判定して、
+   バッジ・アクセント色・キャラのパーカー/ヘッドホン色を切り替える。
+   番組枠そのものは断定せず、次番組は編成表から計算して表示する。 */
+const THEMES = {
+  music:      { label:"♪ ON AIR",            accent:"#7a6fd0", accent2:"#ffd98a", hoodie:"#7a6fd0", phone:"#ff9d7a" },
+  news:       { label:"📰 ネルラジニュース",  accent:"#d64550", accent2:"#ffb59a", hoodie:"#8a4a5e", phone:"#d64550" },
+  weather:    { label:"☀ 天気情報",          accent:"#3d9bd6", accent2:"#bfe8ff", hoodie:"#4a7ab8", phone:"#7ac7e8" },
+  traffic:    { label:"🚗 交通情報",          accent:"#e8a33d", accent2:"#ffe3a8", hoodie:"#8a6a3d", phone:"#e8a33d" },
+  powerplay:  { label:"⚡ POWER PLAY",        accent:"#ff7a3d", accent2:"#ffd98a", hoodie:"#a85a3d", phone:"#ff7a3d" },
+  gadgetlab:  { label:"🌍 NERURU'S GADGET LAB", accent:"#2bb3a3", accent2:"#a8f0e3", hoodie:"#2f7a72", phone:"#2bb3a3" },
+  nemurenai:  { label:"🌙 ねるるの眠れない話", accent:"#5a5fd0", accent2:"#c9ccff", hoodie:"#3f4478", phone:"#8a90e8" },
+  nichijo:    { label:"🏠 ねるるの日常",      accent:"#e88aa0", accent2:"#ffd9e3", hoodie:"#7a6fd0", phone:"#ff9d7a" },
+};
+let curTheme = "";
+function applyTheme(key) {
+  if (key === curTheme || !THEMES[key]) return;
+  curTheme = key;
+  const t = THEMES[key], r = document.documentElement.style;
+  r.setProperty("--accent", t.accent); r.setProperty("--accent2", t.accent2);
+  $("cornerBadge").textContent = t.label;
+  const h = $("hoodie"); if (h) h.setAttribute("fill", t.hoodie);
+  ["phoneL","phoneR"].forEach(id => { const e = $(id); if (e) e.setAttribute("fill", t.phone); });
+}
+function detectTheme(np) {
+  const pl = (np && np.playlist) || "";
+  const song = (np && np.song) || {};
+  const text = [song.title, song.artist, song.album].join(" ");
+  if (pl === "_news" || /ネルラジニュース|Breaking News/.test(text)) return "news";
+  if (pl === "_weather-spot" || /天気情報/.test(text)) return "weather";
+  if (/traffic/i.test(pl) || /交通情報/.test(text)) return "traffic";
+  if (pl === "_powerplay" || /Power Play|パワープレイ/i.test(text)) return "powerplay";
+  if (/Gadget Lab/i.test(text)) return "gadgetlab";
+  if (/眠れない話/.test(text)) return "nemurenai";
+  if (/ねるるの日常/.test(text) && !/健全版/.test(song.artist || "")) return "nichijo";
+  return "music";
+}
+/* 編成表: [時, 分, ラベル]。21時は曜日で番組名が変わる */
+function nextProgramLabel(now) {
+  const slots = [[2,0,"Neruru's Gadget Lab"],[12,0,"お昼の番組"],[15,0,"午後の番組"],[18,0,"夕方の番組"]];
+  const day = now.getDay();
+  slots.push([21,0, day === 5 ? "朗読" : day === 0 ? "ねるるの眠れない話" : "ねるるの日常"]);
+  const cur = now.getHours() * 60 + now.getMinutes();
+  for (const [h, m, label] of slots) {
+    if (h * 60 + m > cur) return "次は " + h + ":" + String(m).padStart(2,"0") + " " + label;
+  }
+  return "次は 2:00 Neruru's Gadget Lab";
+}
+function tickNextProgram() { $("nextProgram").textContent = nextProgramLabel(new Date()); }
+tickNextProgram(); setInterval(tickNextProgram, 60000);
+
+/* 曲の進行バー: ポーリング間でローカルに進める */
+let progBase = null; // {elapsed, duration, at}
+setInterval(() => {
+  if (!progBase || !progBase.duration) return;
+  const e = progBase.elapsed + (Date.now() - progBase.at) / 1000;
+  $("progress").style.width = Math.min(100, e / progBase.duration * 100).toFixed(1) + "%";
+}, 1000);
+
+/* ---------- nowplaying ---------- */
+let lastArt = "";
+async function poll() {
+  if (DEMO) {
+    $("songTitle").textContent = "ねるるの日常 - デモ放送中";
+    $("songArtist").textContent = "Neruru's Room";
+    $("listeners").textContent = "♪ 9 listening";
+    $("nextSong").textContent = "NEXT: テーマ切替デモ中（4秒ごと）";
+    const keys = Object.keys(THEMES);
+    applyTheme(keys[Math.floor(Date.now() / 4000) % keys.length]);
+    progBase = { elapsed: (Date.now() / 1000) % 60, duration: 60, at: Date.now() };
+    return;
+  }
+  try {
+    const r = await fetch(API, { cache: "no-store" });
+    const d = await r.json();
+    const s = d.now_playing && d.now_playing.song;
+    if (s) {
+      $("songTitle").textContent = s.title || "";
+      $("songArtist").textContent = s.artist || "";
+      if (s.art && s.art !== lastArt) {
+        lastArt = s.art;
+        $("art").src = s.art;
+        $("bgArt").style.backgroundImage = `url("${s.art}")`;
+      }
+    }
+    if (d.listeners) $("listeners").textContent = "♪ " + d.listeners.current + " listening";
+    applyTheme(detectTheme(d.now_playing));
+    const np = d.now_playing || {};
+    progBase = (np.duration && np.elapsed != null)
+      ? { elapsed: np.elapsed, duration: np.duration, at: Date.now() } : null;
+    $("reqBadge").style.display = np.is_request ? "inline-block" : "none";
+    const nx = d.playing_next && d.playing_next.song;
+    $("nextSong").textContent = nx ? "NEXT: " + (nx.artist ? nx.artist + " - " : "") + (nx.title || "") : "";
+  } catch (e) { /* 次回ポーリングで回復 */ }
+}
+poll(); setInterval(poll, DEMO ? 1000 : 10000);
+</script>
+</body>
+</html>

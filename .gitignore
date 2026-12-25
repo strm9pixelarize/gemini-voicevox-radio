@@ -16,3 +16,7 @@ bench_voicevox.py
 __pycache__/
 
 nemurenai_probe.py
+
+# YouTubeライブ（live/）のテスト録画出力と環境変数ファイル
+live/data/
+live/.env
