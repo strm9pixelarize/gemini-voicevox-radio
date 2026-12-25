@@ -22,26 +22,20 @@ docker-compose.yml Portainer Stack用
 
 ## デプロイ（Portainer）
 
-このフォルダはラジオrepo（gemini-voicevox-radio）の `live/` 配下にある。
-compose は `build: .` 方式のため、Portainer Webエディタに貼るだけでは
-ビルド材料が無く失敗する。次のどちらかで登録する。
+このフォルダはラジオrepo（gemini-voicevox-radio）の `live/` 配下にあり、
+2026-12-25 の優決定で **azuracast_program Stack に統合済み**。
+ルート `docker-compose.yml` の `neruru-live` サービス（別コンテナ）として
+radio-scheduler と一緒に動く。単体Stackの登録は不要
+（`live/docker-compose.yml` は定義の原本として残してある）。
 
-方法A（Repository方式）:
-1. Stack を Repository 方式で作成し、ラジオrepoを指定
-   （compose path: `live/docker-compose.yml`）
-2. 環境変数 `YT_STREAM_KEY` にYouTubeライブのストリームキーを設定
-3. Deploy。更新時は Pull and redeploy
-
-方法B（ホストでビルドしてイメージ指定Stack）:
-1. ホスト clone で `git pull` 後、`cd live && docker build -t neruru-live .`
-2. Portainer で Webエディタ方式の Stack を作り、compose の `build: .` を
-   `image: neruru-live` に置き換えた内容を貼る（環境変数はStack側で設定）
-3. 更新時はホストで pull＋再ビルドしてから Stack を再デプロイ
-
-初回は環境変数に `TEST_RECORD=1` を足すと、YouTubeへ送らず60秒mp4録画して
-`live/data/`（方法Bでは volume の `./data`）に出力するので、
-映像・音声・口パクを先に確認できる。本番切替は `TEST_RECORD` を外して
-キーを入れ再デプロイ。
+- 更新は azuracast_program Stack の **Pull and redeploy**（両コンテナが再作成される。
+  生成中でない時間帯が望ましい）
+- 環境変数は azuracast_program Stack 側に設定する:
+  `YT_STREAM_KEY`（YouTubeライブのストリームキー、直書き禁止）、
+  必要に応じて `WIDTH` / `HEIGHT` / `FPS` / `ENCODER` / `PAGE_URL` 等
+- 初回確認は環境変数に `TEST_RECORD=1` を足すと、YouTubeへ送らず60秒mp4録画して
+  ホストcloneの `live/data/` に出力するので、映像・音声・口パクを先に確認できる。
+  本番切替は `TEST_RECORD` を外して `YT_STREAM_KEY` を入れ Pull and redeploy
 
 ## ページのURLパラメータ
 

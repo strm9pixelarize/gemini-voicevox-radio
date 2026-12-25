@@ -48,3 +48,30 @@ services:
       - /DATA/AppData/azuracast_program/prompts:/app/prompts
       # 曜日別の番組表。VS Code で編集すれば再起動なしで翌枠から効く
       - /DATA/AppData/azuracast_program/schedule:/app/schedule:ro
+
+  # YouTubeライブ配信（2026-12-25 優決定: azuracast_program Stack内の別コンテナとして統合）
+  # 定義の原本は live/docker-compose.yml（単体Stack用）。ここはパス調整した移植版
+  neruru-live:
+    build: ./live
+    container_name: neruru-live
+    restart: unless-stopped
+    devices:
+      - /dev/dri:/dev/dri          # QuickSync (VAAPI) 用。x264運用なら不要
+    environment:
+      # 以下はすべて Portainer Stack の環境変数で上書きできる（未設定時は右の既定値）
+      # YouTubeライブのストリームキー（ファイルに直書きしない。TEST_RECORD時は不要）
+      YT_STREAM_KEY: "${YT_STREAM_KEY:-}"
+      WIDTH: "${WIDTH:-1280}"
+      HEIGHT: "${HEIGHT:-720}"
+      FPS: "${FPS:-30}"
+      ENCODER: "${ENCODER:-vaapi}"   # vaapi | x264
+      VIDEO_BITRATE: "${VIDEO_BITRATE:-3000k}"
+      AUDIO_BITRATE: "${AUDIO_BITRATE:-160k}"
+      # 疑似口パクで疎通確認するときは PAGE_URL=http://127.0.0.1:8931/?demo=1
+      PAGE_URL: "${PAGE_URL:-http://127.0.0.1:8931/}"
+      # TEST_RECORD=1 でYouTubeへ送らずTEST_SECONDS秒mp4録画して待機（live/data/ に出力）
+      TEST_RECORD: "${TEST_RECORD:-0}"
+      TEST_SECONDS: "${TEST_SECONDS:-60}"
+    volumes:
+      # テスト録画の出力先（ホストclone配下。radio-schedulerのvolumeと同じ絶対パス方式）
+      - /DATA/AppData/azuracast_program/live/data:/data
