@@ -14,8 +14,15 @@ RTMP_URL="${RTMP_URL:-rtmp://a.rtmp.youtube.com/live2}"
 echo "[live] ${WIDTH}x${HEIGHT}@${FPS} encoder=${ENCODER} page=${PAGE_URL}"
 
 # --- 仮想画面 ---
+# コンテナ再起動時に前回のXvfbロックが残っていると
+# "Server is already active for display 99" で起動失敗し、以降全て落ちるため掃除する
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 Xvfb :99 -screen 0 "${WIDTH}x${HEIGHT}x24" -nolisten tcp -nocursor &
-sleep 1
+# ディスプレイのソケットが出るまで待つ（最大5秒）
+for i in $(seq 1 10); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.5; done
+if [ ! -S /tmp/.X11-unix/X99 ]; then
+  echo "[live] 失敗: Xvfbが起動しません（display :99）"
+fi
 
 # --- ページ配信（同梱の page/ をイントラ公開。外部URL指定時は不要だが常時立てておく） ---
 python3 -m http.server 8931 --bind 127.0.0.1 --directory /app/page >/dev/null 2>&1 &
@@ -46,6 +53,8 @@ if ! pactl list short sources 2>/dev/null | grep -qw live.monitor; then
 fi
 
 start_chromium() {
+  # 前回プロセスの残骸ロックがあると起動直後に終了するため掃除する
+  rm -f /tmp/chromium-profile/SingletonLock /tmp/chromium-profile/SingletonCookie /tmp/chromium-profile/SingletonSocket
   PULSE_SINK=live chromium \
     --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox \
     --kiosk --window-size="${WIDTH},${HEIGHT}" --window-position=0,0 \
@@ -91,7 +100,9 @@ if [ "${TEST_RECORD:-0}" = "1" ]; then
     tail -n 30 /tmp/ffmpeg.log
   fi
   echo "[live] 本番配信に切り替えるには TEST_RECORD を外して再デプロイ"
-  sleep infinity
+  # テスト録画は1回だけ。ここで待機し、再録画ループに入らない
+  # （sleep infinity が環境により即終了しても抜けないようループで待つ）
+  while true; do sleep 3600; done
 fi
 
 # --- 配信ループ（落ちたら自動再起動。Chromiumも死んでたら立て直す） ---
