@@ -2,7 +2,7 @@ FROM debian:bookworm-slim
 
 # Chromium(ページ描画) + Xvfb(仮想画面) + PulseAudio(音声キャプチャ) + ffmpeg(VAAPIエンコード+RTMP)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      chromium ffmpeg xvfb pulseaudio pulseaudio-utils \
+      chromium ffmpeg xvfb pulseaudio pulseaudio-utils tzdata \
       fonts-noto-cjk fonts-noto-color-emoji \
       intel-media-va-driver vainfo \
       python3 ca-certificates curl \
@@ -19,6 +19,7 @@ COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
 ENV DISPLAY=:99 \
+    TZ=Asia/Tokyo \
     WIDTH=1280 HEIGHT=720 FPS=30 \
     ENCODER=vaapi \
     VIDEO_BITRATE=3000k AUDIO_BITRATE=160k \

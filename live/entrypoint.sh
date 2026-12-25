@@ -1,6 +1,7 @@
 #!/bin/bash
 # Neruru Live: キャラページ(Chromium) → Xvfbキャプチャ + PulseAudio → ffmpeg → YouTube RTMP
 set -u
+export TZ="${TZ:-Asia/Tokyo}"  # 時計・次番組表示は日本時間（未設定だとUTCになる）
 
 if [ "${TEST_RECORD:-0}" != "1" ]; then
   : "${YT_STREAM_KEY:?YT_STREAM_KEY が未設定です（YouTubeライブのストリームキー）}"
@@ -13,7 +14,7 @@ RTMP_URL="${RTMP_URL:-rtmp://a.rtmp.youtube.com/live2}"
 echo "[live] ${WIDTH}x${HEIGHT}@${FPS} encoder=${ENCODER} page=${PAGE_URL}"
 
 # --- 仮想画面 ---
-Xvfb :99 -screen 0 "${WIDTH}x${HEIGHT}x24" -nolisten tcp &
+Xvfb :99 -screen 0 "${WIDTH}x${HEIGHT}x24" -nolisten tcp -nocursor &
 sleep 1
 
 # --- ページ配信（同梱の page/ をイントラ公開。外部URL指定時は不要だが常時立てておく） ---
@@ -50,6 +51,7 @@ start_chromium() {
     --kiosk --window-size="${WIDTH},${HEIGHT}" --window-position=0,0 \
     --autoplay-policy=no-user-gesture-required \
     --hide-scrollbars --no-first-run --disable-extensions \
+    --disable-features=Translate,TranslateUI --lang=ja \
     --user-data-dir=/tmp/chromium-profile \
     "$PAGE_URL" >/dev/null 2>&1 &
   CHROME_PID=$!
@@ -76,7 +78,7 @@ if [ "${TEST_RECORD:-0}" = "1" ]; then
   OUT="/data/test-$(date '+%Y%m%d-%H%M%S').mp4"
   echo "[live] テスト録画 ${TEST_SECONDS:-60}秒 → ${OUT}"
   ffmpeg -hide_banner -loglevel warning -y \
-    -f x11grab -video_size "${WIDTH}x${HEIGHT}" -framerate "$FPS" -i :99 \
+    -f x11grab -draw_mouse 0 -video_size "${WIDTH}x${HEIGHT}" -framerate "$FPS" -i :99 \
     -f pulse -i live.monitor \
     "${VENC[@]}" -g $((FPS * 2)) -r "$FPS" \
     -c:a aac -b:a "${AUDIO_BITRATE:-160k}" -ar 44100 -ac 2 \
@@ -101,7 +103,7 @@ while true; do
   fi
   echo "[live] ffmpeg 開始 $(date '+%F %T')"
   ffmpeg -hide_banner -loglevel warning \
-    -f x11grab -video_size "${WIDTH}x${HEIGHT}" -framerate "$FPS" -i :99 \
+    -f x11grab -draw_mouse 0 -video_size "${WIDTH}x${HEIGHT}" -framerate "$FPS" -i :99 \
     -f pulse -i live.monitor \
     "${VENC[@]}" -g $((FPS * 2)) -r "$FPS" \
     -c:a aac -b:a "${AUDIO_BITRATE:-160k}" -ar 44100 -ac 2 \
