@@ -25,7 +25,7 @@ if [ ! -S /tmp/.X11-unix/X99 ]; then
 fi
 
 # --- ページ配信（同梱の page/ をイントラ公開。外部URL指定時は不要だが常時立てておく） ---
-python3 -m http.server 8931 --bind 127.0.0.1 --directory /app/page >/dev/null 2>&1 &
+python3 -m http.server 8931 --bind 0.0.0.0 --directory /app/page >/dev/null 2>&1 &
 
 # --- 音声: null sink にページの再生音を流し、monitor を ffmpeg で拾う（口パクと完全同期） ---
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-root}"

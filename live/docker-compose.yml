@@ -5,6 +5,8 @@ services:
     build: .
     container_name: neruru-live
     restart: unless-stopped
+    ports:
+      - "8931:8931"   # キャラページをLAN内から直接見る用
     devices:
       - /dev/dri:/dev/dri          # QuickSync (VAAPI) 用。x264運用なら不要
     environment:
