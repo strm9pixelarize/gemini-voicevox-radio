@@ -57,8 +57,11 @@ start_chromium() {
 
 # --- エンコーダ選択 ---
 if [ "$ENCODER" = "vaapi" ]; then
+  # i5-8500T内蔵GPUのドライバはCQPモードのみ対応と申告するため、
+  # ビットレート指定(-b:v/-maxrate)は初期化失敗になる。qp固定で送出する
+  # （qp 23 ≒ 720p30で3000kbps相当の画質感。VAAPI_QPで調整可）
   VENC=(-vaapi_device /dev/dri/renderD128 -vf "format=nv12,hwupload"
-        -c:v h264_vaapi -b:v "${VIDEO_BITRATE:-3000k}" -maxrate "${VIDEO_BITRATE:-3000k}" -bufsize 6000k)
+        -c:v h264_vaapi -rc_mode CQP -qp "${VAAPI_QP:-23}")
 else
   VENC=(-c:v libx264 -preset veryfast -pix_fmt yuv420p
         -b:v "${VIDEO_BITRATE:-3000k}" -maxrate "${VIDEO_BITRATE:-3000k}" -bufsize 6000k)
