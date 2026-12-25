@@ -3,8 +3,20 @@
 set -u
 export TZ="${TZ:-Asia/Tokyo}"  # 時計・次番組表示は日本時間（未設定だとUTCになる）
 
-if [ "${TEST_RECORD:-0}" != "1" ]; then
-  : "${YT_STREAM_KEY:?YT_STREAM_KEY が未設定です（YouTubeライブのストリームキー）}"
+# TEST_RECORD は 1/true/yes/on（大文字小文字・前後空白無視）を有効とみなす
+TEST_RECORD_NORM="$(printf '%s' "${TEST_RECORD:-0}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+case "$TEST_RECORD_NORM" in
+  1|true|yes|on) TEST_RECORD=1 ;;
+  *) TEST_RECORD=0 ;;
+esac
+export TEST_RECORD
+echo "[live] mode: TEST_RECORD=${TEST_RECORD} YT_STREAM_KEY=$([ -n "${YT_STREAM_KEY:-}" ] && echo 設定済み || echo 未設定)"
+if [ "$TEST_RECORD" != "1" ] && [ -z "${YT_STREAM_KEY:-}" ]; then
+  # 本番モードでキー未設定: 即死→再起動ループでログを埋めないよう、
+  # ページだけ立てて待機する（キーを入れて再デプロイすれば配信開始）
+  echo "[live] YT_STREAM_KEY が未設定です（YouTubeライブのストリームキー）。配信せず待機します。テスト録画は TEST_RECORD=1 を設定してください"
+  python3 -m http.server 8931 --bind 0.0.0.0 --directory /app/page >/dev/null 2>&1 &
+  while true; do sleep 3600; done
 fi
 WIDTH="${WIDTH:-1280}"; HEIGHT="${HEIGHT:-720}"; FPS="${FPS:-30}"
 ENCODER="${ENCODER:-vaapi}"
