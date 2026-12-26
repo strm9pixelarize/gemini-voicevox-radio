@@ -49,13 +49,49 @@
   #eq div { background:linear-gradient(180deg,var(--accent2,#ffd98a),var(--accent,#ff9d7a)) !important; }
   #hint { position:absolute; top:12vh; left:50%; transform:translateX(-50%); color:#fff; background:rgba(0,0,0,.55);
           padding:1vh 2vw; border-radius:1vh; font-size:1.8vh; display:none; }
+
+  /* 楽曲モード: キャラを隠してアートワーク中心に */
+  #charWrap, #songbar { transition:opacity .9s ease; }
+  body.music #charWrap, body.music #songbar { opacity:0; pointer-events:none; }
+  #musicMode { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+               gap:2.2vh; opacity:0; pointer-events:none; transition:opacity .9s ease; color:#fff; text-align:center; padding:14vh 6vw 8vh; }
+  body.music #musicMode { opacity:1; }
+  #musicArt { width:min(46vh,72vw); aspect-ratio:1; border-radius:2.4vh; object-fit:cover;
+              box-shadow:0 24px 70px rgba(0,0,0,.65); background:#332b4a; }
+  #musicTitle { font-size:4.6vh; font-weight:700; text-shadow:0 3px 16px rgba(0,0,0,.7); max-width:92vw;
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #musicArtist { font-size:2.7vh; opacity:.92; text-shadow:0 2px 12px rgba(0,0,0,.7); max-width:92vw;
+                 white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #musicAlbum { font-size:2.1vh; opacity:.75; max-width:92vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #musicNext { font-size:2vh; opacity:.85; text-shadow:0 2px 10px rgba(0,0,0,.7); max-width:92vw;
+               white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #charNod { width:100%; height:100%; will-change:transform; }
+  /* 縦画面(スマホ): キャラ上部・情報下部に積む */
+  @media (orientation: portrait) {
+    #charWrap { height:56vh; bottom:auto; top:13vh; }
+    #station { font-size:5.2vw; } #station small { font-size:3vw; }
+    #clock { font-size:6.4vw; } #listeners { font-size:3.4vw; }
+    #cornerBadge { font-size:3.4vw; padding:.7vh 3vw; }
+    #nextProgram { font-size:3.4vw; max-width:58vw; }
+    #topbar { padding:2vh 4vw; align-items:flex-start; }
+    #hint { top:auto; bottom:24vh; font-size:3.6vw; width:max-content; max-width:92vw; text-align:center; }
+    #songbar { left:4vw; right:4vw; bottom:4.5vh; padding:2vh 4vw; gap:3.5vw; }
+    #art { width:15vw; height:15vw; }
+    #songTitle { font-size:4.8vw; } #songArtist { font-size:3.8vw; } #nextSong { font-size:3.4vw; }
+    #eq { display:none; }
+    #progressWrap { left:4vw; right:4vw; bottom:2.2vh; }
+    #musicMode { padding:15vh 6vw 6vh; gap:1.8vh; }
+    #musicArt { width:76vw; }
+    #musicTitle { font-size:6.4vw; white-space:normal; }
+    #musicArtist { font-size:4.6vw; } #musicAlbum { font-size:3.8vw; } #musicNext { font-size:3.8vw; }
+  }
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="bgArt"></div><div id="bgGrad"></div>
 
-  <div id="charWrap"><div id="charBob">
+  <div id="charWrap"><div id="charBob"><div id="charNod">
     <!-- 本番キャラ絵に差し替える場合は ?char=画像URL を付けるか、下の CHAR_IMAGE を書き換える -->
     <img id="charImg" alt="">
     <svg id="charSvg" viewBox="0 0 600 800" xmlns="http://www.w3.org/2000/svg">
@@ -87,12 +123,20 @@
       <ellipse cx="216" cy="382" rx="24" ry="13" fill="#ffb59a" opacity=".75"/>
       <ellipse cx="384" cy="382" rx="24" ry="13" fill="#ffb59a" opacity=".75"/>
       <!-- 口: 音量で開閉 -->
-      <g id="mouth"><ellipse cx="300" cy="398" rx="20" ry="7" fill="#a34a5e"/><ellipse cx="300" cy="403" rx="13" ry="4" fill="#e88aa0"/></g>
+      <g id="mouth"><ellipse cx="300" cy="398" rx="20" ry="7" fill="#a34a5e"/><ellipse id="tongue" cx="300" cy="403" rx="13" ry="4" fill="#e88aa0"/></g>
       <!-- 星飾り -->
       <path d="M392 196 l7 16 17 2 -13 11 4 17 -15 -9 -15 9 4 -17 -13 -11 17 -2Z" fill="#ffd98a"/>
     </svg>
-  </div></div>
+  </div></div></div>
 
+
+  <div id="musicMode">
+    <img id="musicArt" alt="">
+    <div id="musicTitle"></div>
+    <div id="musicArtist"></div>
+    <div id="musicAlbum"></div>
+    <div id="musicNext"></div>
+  </div>
   <div id="topbar">
     <div id="station">ねるるの日常<small>NERURU'S ROOM - LIVE</small><span id="cornerBadge">♪ ON AIR</span><div id="nextProgram"></div></div>
     <div id="clockBox"><div id="clock">--:--</div><div id="listeners"></div></div>
@@ -144,27 +188,44 @@ startAudio();  // OBSブラウザソースでは自動再生が通る
 
 /* CORSで解析が塞がれている/無音が続く場合は疑似口パクにフォールバック */
 let silentFrames = 0, fallback = DEMO || MUTE;
+let bands = { low: 0.4, mid: 0.4, high: 0.2 };  // 帯域比(口の形用)
 function sampleLevel(t) {
   if (analyser && audioOk && !fallback) {
     analyser.getByteFrequencyData(freq);
-    let sum = 0; for (let i = 2; i < 90; i++) sum += freq[i];   // 声の帯域中心
-    const v = sum / 88 / 255;
+    const avg = (a, b) => { let x = 0; for (let i = a; i < b; i++) x += freq[i]; return x / (b - a) / 255; };
+    const low = avg(2, 12), mid = avg(12, 40), high = avg(40, 90);  // fft512: bin≒94Hz
+    const tot = low + mid + high + 1e-6;
+    bands = { low: low / tot, mid: mid / tot, high: high / tot };
+    const v = (low * 12 + mid * 28 + high * 20) / 60;
     if (v < 0.004) { if (++silentFrames > 600) fallback = true; } else silentFrames = 0;
     return Math.min(1, v * 2.6);
   }
-  // 疑似: 喋りのリズムっぽい揺らぎ
-  const s = Math.sin(t * 0.011) * Math.sin(t * 0.0043 + 1.7) * Math.sin(t * 0.027);
+  // 疑似: 喋りのリズムっぽい揺らぎ+帯域比も揺らす
+  const ph = Math.sin(t * 0.0043 + 1.7);
+  bands = { low: 0.4 + 0.25 * ph, mid: 0.4, high: 0.2 - 0.15 * ph };
+  const s = Math.sin(t * 0.011) * ph * Math.sin(t * 0.027);
   return Math.max(0, s) * (0.55 + 0.45 * Math.sin(t * 0.0016));
 }
 
 /* ---------- 口パク・EQ ---------- */
-const mouth = $("mouth"), eqBars = [...document.querySelectorAll("#eq div")];
-let smooth = 0;
+const mouth = $("mouth"), tongue = $("tongue"), nod = $("charNod"),
+      eqBars = [...document.querySelectorAll("#eq div")];
+let smooth = 0, nodSmooth = 0, bandSmooth = { low: .4, mid: .4, high: .2 };
 function frame(t) {
   const target = sampleLevel(t);
-  smooth += (target - smooth) * (target > smooth ? 0.55 : 0.22);   // 開くのは速く、閉じるのは少し遅く
-  const open = 0.18 + smooth * 2.4;
-  mouth.style.transform = `scaleY(${open.toFixed(3)})`;  // originはCSSのtransform-box:fill-box/center
+  // アタック速く・リリースは自然な減衰。無音は確実に閉じる
+  smooth += (target - smooth) * (target > smooth ? 0.62 : 0.16);
+  if (smooth < 0.025) smooth = 0;
+  for (const k of ["low","mid","high"]) bandSmooth[k] += (bands[k] - bandSmooth[k]) * 0.25;
+  // 口の形: 低域優位=大きく開く「あ」/ 高域優位=横に広がる「い・え」/ 中域=丸い「お」
+  const sy = 0.14 + smooth * (1.7 + bandSmooth.low * 1.6);
+  const sx = Math.max(0.78, Math.min(1.55, 1 + bandSmooth.high * 0.85 - bandSmooth.low * 0.22)) * (0.92 + smooth * 0.18);
+  mouth.style.transform = `scale(${sx.toFixed(3)},${sy.toFixed(3)})`;  // originはCSS側のみ
+  if (tongue) tongue.style.opacity = smooth > 0.45 ? "1" : "0.35";
+  // 小さな頷き・揺れを音量エンベロープに連動
+  nodSmooth += (smooth - nodSmooth) * 0.06;
+  if (nod) nod.style.transform =
+    `translateY(${(nodSmooth * 0.55).toFixed(3)}vh) rotate(${((nodSmooth - 0.28) * 1.1).toFixed(3)}deg)`;
   eqBars.forEach((b, i) => {
     const v = Math.max(0.08, Math.min(1, smooth * (0.7 + 0.6 * Math.abs(Math.sin(t * 0.006 + i * 1.3)))));
     b.style.height = (v * 100).toFixed(1) + "%";
@@ -224,6 +285,18 @@ function detectTheme(np) {
   if (/ねるるの日常/.test(text) && !/健全版/.test(song.artist || "")) return "nichijo";
   return "music";
 }
+
+/* 楽曲モード: コーナー判定がmusicのときだけキャラを隠す。
+   番組・スポット・POWER PLAYはキャラ表示。迷ったらキャラ側に倒す。 */
+let curMode = "";
+function applyMode(themeKey, np) {
+  const pl = (np && np.playlist) || "";
+  const isMusic = themeKey === "music" && !pl.startsWith("_");
+  const mode = isMusic ? "music" : "talk";
+  if (mode === curMode) return;
+  curMode = mode;
+  document.body.classList.toggle("music", isMusic);
+}
 /* 編成表: [時, 分, ラベル]。21時は曜日で番組名が変わる */
 function nextProgramLabel(now) {
   const day = now.getDay();  // 0=日 ... 6=土
@@ -260,7 +333,13 @@ async function poll() {
     $("listeners").textContent = "♪ 9 listening";
     $("nextSong").textContent = "NEXT: テーマ切替デモ中（4秒ごと）";
     const keys = Object.keys(THEMES);
-    applyTheme(keys[Math.floor(Date.now() / 4000) % keys.length]);
+    const dk = keys[Math.floor(Date.now() / 4000) % keys.length];
+    applyTheme(dk);
+    applyMode(dk, { playlist: dk === "music" ? "demo" : "_" + dk });
+    $("musicTitle").textContent = "デモ楽曲タイトル";
+    $("musicArtist").textContent = "After#Light";
+    $("musicAlbum").textContent = "💿 #Swifter*";
+    $("musicNext").textContent = "NEXT: デモ次の曲";
     progBase = { elapsed: (Date.now() / 1000) % 60, duration: 60, at: Date.now() };
     return;
   }
@@ -271,20 +350,28 @@ async function poll() {
     if (s) {
       $("songTitle").textContent = s.title || "";
       $("songArtist").textContent = s.artist || "";
+      $("musicTitle").textContent = s.title || "";
+      $("musicArtist").textContent = s.artist || "";
+      $("musicAlbum").textContent = s.album ? "💿 " + s.album : "";
       if (s.art && s.art !== lastArt) {
         lastArt = s.art;
         $("art").src = s.art;
+        $("musicArt").src = s.art;
         $("bgArt").style.backgroundImage = `url("${s.art}")`;
       }
     }
     if (d.listeners) $("listeners").textContent = "♪ " + d.listeners.current + " listening";
-    applyTheme(detectTheme(d.now_playing));
+    const themeKey = detectTheme(d.now_playing);
+    applyTheme(themeKey);
+    applyMode(themeKey, d.now_playing);
     const np = d.now_playing || {};
     progBase = (np.duration && np.elapsed != null)
       ? { elapsed: np.elapsed, duration: np.duration, at: Date.now() } : null;
     $("reqBadge").style.display = np.is_request ? "inline-block" : "none";
     const nx = d.playing_next && d.playing_next.song;
-    $("nextSong").textContent = nx ? "NEXT: " + (nx.artist ? nx.artist + " - " : "") + (nx.title || "") : "";
+    const nextText = nx ? "NEXT: " + (nx.artist ? nx.artist + " - " : "") + (nx.title || "") : "";
+    $("nextSong").textContent = nextText;
+    $("musicNext").textContent = nextText;
   } catch (e) { /* 次回ポーリングで回復 */ }
 }
 poll(); setInterval(poll, DEMO ? 1000 : 10000);
