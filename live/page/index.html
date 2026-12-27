@@ -2,104 +2,108 @@
 <html lang="ja" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="google" content="notranslate">
 <title>Neruru Live - character overlay demo</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#1a1626; font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif; }
-  #stage { position:relative; width:100vw; height:100vh; }
+  /* 高さ単位: モバイルブラウザのアドレスバー分を除いた実表示高さ(dvh)を使う。非対応環境は vh にフォールバック */
+  :root { --u:1vh; }
+  @supports (height:100dvh) { :root { --u:1dvh; } }
+  html,body { width:100%; height:calc(100 * var(--u)); overflow:hidden; background:#1a1626; font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif; }
+  #stage { position:relative; width:100vw; height:calc(100 * var(--u)); }
   /* 背景: 番組アートワークのぼかし + 夜のグラデーション */
   #bgArt { position:absolute; inset:-40px; background-size:cover; background-position:center; filter:blur(30px) brightness(.55); transition:background-image 1s; }
   #bgGrad { position:absolute; inset:0; background:linear-gradient(180deg, rgba(26,22,38,.25), rgba(26,22,38,.75)); }
   /* キャラ */
-  #charWrap { position:absolute; left:50%; bottom:-2vh; transform:translateX(-50%); height:88vh; aspect-ratio:3/4; }
+  #charWrap { position:absolute; left:50%; bottom:calc(-2 * var(--u)); transform:translateX(-50%); height:calc(88 * var(--u)); aspect-ratio:3/4; }
   #charBob { width:100%; height:100%; animation:bob 3.2s ease-in-out infinite; transform-origin:50% 100%; }
-  @keyframes bob { 0%,100%{ transform:translateY(0) rotate(-.4deg);} 50%{ transform:translateY(-1.2vh) rotate(.4deg);} }
+  @keyframes bob { 0%,100%{ transform:translateY(0) rotate(-.4deg);} 50%{ transform:translateY(calc(-1.2 * var(--u))) rotate(.4deg);} }
   #charImg { width:100%; height:100%; object-fit:contain; display:none; }
   #charSvg { width:100%; height:100%; }
   .eye { transform-origin:center; transform-box:fill-box; transition:transform .07s; }
   #mouth { transform-origin:center; transform-box:fill-box; }
   /* 上部バー */
-  #topbar { position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:2.2vh 2.5vw; color:#fff; }
-  #station { font-size:2.6vh; font-weight:700; letter-spacing:.08em; text-shadow:0 2px 12px rgba(0,0,0,.6); }
-  #station small { display:block; font-size:1.5vh; font-weight:400; opacity:.85; letter-spacing:.2em; }
+  #topbar { position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:calc(2.2 * var(--u) + env(safe-area-inset-top, 0px)) 2.5vw calc(2.2 * var(--u)); color:#fff; }
+  #station { font-size:calc(2.6 * var(--u)); font-weight:700; letter-spacing:.08em; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  #station small { display:block; font-size:calc(1.5 * var(--u)); font-weight:400; opacity:.85; letter-spacing:.2em; }
   #clockBox { text-align:right; text-shadow:0 2px 12px rgba(0,0,0,.6); }
-  #clock { font-size:3.4vh; font-weight:700; font-variant-numeric:tabular-nums; }
-  #listeners { font-size:1.6vh; opacity:.9; }
+  #clock { font-size:calc(3.4 * var(--u)); font-weight:700; font-variant-numeric:tabular-nums; }
+  #listeners { font-size:calc(1.6 * var(--u)); opacity:.9; }
   /* 下部: 曲情報 */
-  #songbar { position:absolute; left:2.5vw; right:2.5vw; bottom:3vh; display:flex; gap:1.6vw; align-items:center;
-             background:rgba(20,16,32,.55); border:1px solid rgba(255,255,255,.18); border-radius:2vh; padding:1.6vh 2vw; color:#fff; backdrop-filter:blur(8px); }
-  #art { width:9vh; height:9vh; border-radius:1.2vh; object-fit:cover; background:#332b4a; flex:none; }
+  #songbar { position:absolute; left:2.5vw; right:2.5vw; bottom:calc(3 * var(--u) + env(safe-area-inset-bottom, 0px)); display:flex; gap:1.6vw; align-items:center;
+             background:rgba(20,16,32,.55); border:1px solid rgba(255,255,255,.18); border-radius:calc(2 * var(--u)); padding:calc(1.6 * var(--u)) 2vw; color:#fff; backdrop-filter:blur(8px); }
+  #art { width:calc(9 * var(--u)); height:calc(9 * var(--u)); border-radius:calc(1.2 * var(--u)); object-fit:cover; background:#332b4a; flex:none; }
   #songMeta { min-width:0; }
-  #songTitle { font-size:3vh; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #songArtist { font-size:2vh; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.4vh; }
-  #eq { margin-left:auto; display:flex; gap:.35vw; align-items:flex-end; height:5vh; flex:none; }
+  #songTitle { font-size:calc(3 * var(--u)); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #songArtist { font-size:calc(2 * var(--u)); opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:calc(.4 * var(--u)); }
+  #eq { margin-left:auto; display:flex; gap:.35vw; align-items:flex-end; height:calc(5 * var(--u)); flex:none; }
   #eq div { width:.7vw; min-width:5px; background:linear-gradient(180deg,#ffd98a,#ff9d7a); border-radius:3px; height:10%; }
   /* コーナーバッジ・次番組・進行バー (v2) */
-  #cornerBadge { display:inline-block; margin-top:1vh; padding:.45vh 1.1vw; border-radius:999px;
-                 background:var(--accent,#7a6fd0); color:#fff; font-size:1.7vh; font-weight:700;
+  #cornerBadge { display:inline-block; margin-top:calc(1 * var(--u)); padding:calc(.45 * var(--u)) 1.1vw; border-radius:999px;
+                 background:var(--accent,#7a6fd0); color:#fff; font-size:calc(1.7 * var(--u)); font-weight:700;
                  letter-spacing:.12em; box-shadow:0 4px 18px rgba(0,0,0,.45); transition:background .8s; }
-  #nextProgram { margin-top:.8vh; font-size:1.55vh; opacity:.92; text-shadow:0 2px 10px rgba(0,0,0,.7); }
-  #nextSong { font-size:1.6vh; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.5vh; }
-  #reqBadge { display:none; margin-left:.8vw; padding:.2vh .7vw; border-radius:999px; background:#ff5d8f;
-              font-size:1.5vh; font-weight:700; vertical-align:middle; }
-  #progressWrap { position:absolute; left:2.5vw; right:2.5vw; bottom:1.6vh; height:.55vh;
+  #nextProgram { margin-top:calc(.8 * var(--u)); font-size:calc(1.55 * var(--u)); opacity:.92; text-shadow:0 2px 10px rgba(0,0,0,.7); }
+  #nextSong { font-size:calc(1.6 * var(--u)); opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:calc(.5 * var(--u)); }
+  #reqBadge { display:none; margin-left:.8vw; padding:calc(.2 * var(--u)) .7vw; border-radius:999px; background:#ff5d8f;
+              font-size:calc(1.5 * var(--u)); font-weight:700; vertical-align:middle; }
+  #progressWrap { position:absolute; left:2.5vw; right:2.5vw; bottom:calc(1.6 * var(--u) + env(safe-area-inset-bottom, 0px)); height:calc(.55 * var(--u));
                   background:rgba(255,255,255,.22); border-radius:999px; overflow:hidden; }
   #progress { height:100%; width:0%; background:var(--accent,#ffd98a); border-radius:999px; transition:width 1s linear, background .8s; }
   #eq div { background:linear-gradient(180deg,var(--accent2,#ffd98a),var(--accent,#ff9d7a)) !important; }
   /* 音声開始の案内: 画面のどこを押しても開始するので、ボタン風に大きく出す */
-  #hint { position:absolute; top:13vh; left:50%; transform:translateX(-50%); z-index:20;
+  #hint { position:absolute; top:calc(13 * var(--u)); left:50%; transform:translateX(-50%); z-index:20;
           color:#fff; background:rgba(20,16,32,.82); border:2px solid rgba(255,217,138,.85);
-          padding:1.6vh 3vw; border-radius:999px; font-size:2.4vh; font-weight:700; text-align:center;
+          padding:calc(1.6 * var(--u)) 3vw; border-radius:999px; font-size:calc(2.4 * var(--u)); font-weight:700; text-align:center;
           box-shadow:0 10px 36px rgba(0,0,0,.55); display:none; pointer-events:none; white-space:nowrap;
           animation:hintPulse 1.8s ease-in-out infinite; }
-  #hint small { display:block; font-size:1.5vh; font-weight:400; opacity:.85; margin-top:.4vh; }
+  #hint small { display:block; font-size:calc(1.5 * var(--u)); font-weight:400; opacity:.85; margin-top:calc(.4 * var(--u)); }
   @keyframes hintPulse { 0%,100%{ transform:translateX(-50%) scale(1);} 50%{ transform:translateX(-50%) scale(1.045);} }
   body.audio-pending { cursor:pointer; }
   body.audio-pending #hint { display:block; }
   /* 楽曲モードでは案内を下部へ逃がし、曲情報が被らないよう中身を上に寄せる */
-  body.music #hint { top:auto; bottom:4vh; }
-  body.music.audio-pending #musicMode { padding-bottom:19vh; }
+  body.music #hint { top:auto; bottom:calc(4 * var(--u) + env(safe-area-inset-bottom, 0px)); }
+  body.music.audio-pending #musicMode { padding-bottom:calc(19 * var(--u)); }
 
   /* 楽曲モード: キャラを隠してアートワーク中心に */
   #charWrap, #songbar { transition:opacity .9s ease; }
   body.music #charWrap, body.music #songbar { opacity:0; pointer-events:none; }
   /* 横画面: 左にアートワーク、右に曲情報を横並び */
   #musicMode { position:absolute; inset:0; display:flex; flex-direction:row; align-items:center; justify-content:center;
-               gap:4.5vw; opacity:0; pointer-events:none; transition:opacity .9s ease; color:#fff; text-align:left; padding:15vh 7vw 9vh; }
-  #musicInfo { display:flex; flex-direction:column; gap:1.7vh; min-width:0; max-width:44vw; }
-  #musicInfo::before { content:""; width:6vw; height:.7vh; border-radius:999px; background:var(--accent,#7a6fd0); margin-bottom:1vh; }
+               gap:4.5vw; opacity:0; pointer-events:none; transition:opacity .9s ease; color:#fff; text-align:left; padding:calc(15 * var(--u)) 7vw calc(9 * var(--u) + env(safe-area-inset-bottom, 0px)); }
+  #musicInfo { display:flex; flex-direction:column; gap:calc(1.7 * var(--u)); min-width:0; max-width:44vw; }
+  #musicInfo::before { content:""; width:6vw; height:calc(.7 * var(--u)); border-radius:999px; background:var(--accent,#7a6fd0); margin-bottom:calc(1 * var(--u)); }
   body.music #musicMode { opacity:1; }
-  #musicArt { width:min(58vh,42vw); aspect-ratio:1; border-radius:2.4vh; object-fit:cover; flex:none;
+  #musicArt { width:min(calc(58 * var(--u)),42vw); aspect-ratio:1; border-radius:calc(2.4 * var(--u)); object-fit:cover; flex:none;
               box-shadow:0 24px 70px rgba(0,0,0,.65); background:#332b4a; }
-  #musicTitle { font-size:5.4vh; font-weight:700; line-height:1.25; text-shadow:0 3px 16px rgba(0,0,0,.7);
+  #musicTitle { font-size:calc(5.4 * var(--u)); font-weight:700; line-height:1.25; text-shadow:0 3px 16px rgba(0,0,0,.7);
                 display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  #musicArtist { font-size:3.1vh; opacity:.92; text-shadow:0 2px 12px rgba(0,0,0,.7);
+  #musicArtist { font-size:calc(3.1 * var(--u)); opacity:.92; text-shadow:0 2px 12px rgba(0,0,0,.7);
                  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #musicAlbum { font-size:2.3vh; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #musicNext { font-size:2.1vh; opacity:.85; text-shadow:0 2px 10px rgba(0,0,0,.7); margin-top:2.2vh;
+  #musicAlbum { font-size:calc(2.3 * var(--u)); opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #musicNext { font-size:calc(2.1 * var(--u)); opacity:.85; text-shadow:0 2px 10px rgba(0,0,0,.7); margin-top:calc(2.2 * var(--u));
                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #charNod { width:100%; height:100%; will-change:transform; }
   /* 縦画面(スマホ): キャラ上部・情報下部に積む */
   @media (orientation: portrait) {
-    #charWrap { height:56vh; bottom:auto; top:13vh; }
+    #charWrap { height:calc(56 * var(--u)); bottom:auto; top:calc(13 * var(--u)); }
     #station { font-size:5.2vw; } #station small { font-size:3vw; }
     #clock { font-size:6.4vw; } #listeners { font-size:3.4vw; }
-    #cornerBadge { font-size:3.4vw; padding:.7vh 3vw; }
+    #cornerBadge { font-size:3.4vw; padding:calc(.7 * var(--u)) 3vw; }
     #nextProgram { font-size:3.4vw; max-width:58vw; }
-    #topbar { padding:2vh 4vw; align-items:flex-start; }
+    #topbar { padding:calc(2 * var(--u) + env(safe-area-inset-top, 0px)) 4vw calc(2 * var(--u)); align-items:flex-start; }
     /* 話し物: 下部曲情報バーの上に。楽曲: 最下部へ逃がして曲名と被らせない */
-    #hint { top:auto; bottom:22vh; font-size:4.6vw; width:max-content; max-width:94vw; padding:1.8vh 6vw; }
+    #hint { top:auto; bottom:calc(22 * var(--u)); font-size:4.6vw; width:max-content; max-width:94vw; padding:calc(1.8 * var(--u)) 6vw; }
     #hint small { font-size:3.2vw; }
-    body.music #hint { bottom:4.5vh; }
-    body.music.audio-pending #musicMode { padding-bottom:16vh; }
-    #songbar { left:4vw; right:4vw; bottom:4.5vh; padding:2vh 4vw; gap:3.5vw; }
+    body.music #hint { bottom:calc(4.5 * var(--u) + env(safe-area-inset-bottom, 0px)); }
+    body.music.audio-pending #musicMode { padding-bottom:calc(16 * var(--u)); }
+    #songbar { left:4vw; right:4vw; bottom:calc(4.5 * var(--u) + env(safe-area-inset-bottom, 0px)); padding:calc(2 * var(--u)) 4vw; gap:3.5vw; }
     #art { width:15vw; height:15vw; }
     #songTitle { font-size:4.8vw; } #songArtist { font-size:3.8vw; } #nextSong { font-size:3.4vw; }
     #eq { display:none; }
-    #progressWrap { left:4vw; right:4vw; bottom:2.2vh; }
-    #musicMode { flex-direction:column; text-align:center; padding:15vh 6vw 6vh; gap:1.6vh; }
-    #musicInfo { align-items:center; max-width:88vw; gap:1.1vh; }
+    #progressWrap { left:4vw; right:4vw; bottom:calc(2.2 * var(--u) + env(safe-area-inset-bottom, 0px)); }
+    #musicMode { flex-direction:column; text-align:center; padding:calc(15 * var(--u)) 6vw calc(6 * var(--u) + env(safe-area-inset-bottom, 0px)); gap:calc(1.6 * var(--u)); }
+    #musicInfo { align-items:center; max-width:88vw; gap:calc(1.1 * var(--u)); }
     #musicInfo::before { display:none; }
     #musicArt { width:68vw; }
     #musicTitle { font-size:6.4vw; white-space:normal; }
