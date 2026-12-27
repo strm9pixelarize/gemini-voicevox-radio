@@ -47,8 +47,19 @@
                   background:rgba(255,255,255,.22); border-radius:999px; overflow:hidden; }
   #progress { height:100%; width:0%; background:var(--accent,#ffd98a); border-radius:999px; transition:width 1s linear, background .8s; }
   #eq div { background:linear-gradient(180deg,var(--accent2,#ffd98a),var(--accent,#ff9d7a)) !important; }
-  #hint { position:absolute; top:12vh; left:50%; transform:translateX(-50%); color:#fff; background:rgba(0,0,0,.55);
-          padding:1vh 2vw; border-radius:1vh; font-size:1.8vh; display:none; }
+  /* 音声開始の案内: 画面のどこを押しても開始するので、ボタン風に大きく出す */
+  #hint { position:absolute; top:13vh; left:50%; transform:translateX(-50%); z-index:20;
+          color:#fff; background:rgba(20,16,32,.82); border:2px solid rgba(255,217,138,.85);
+          padding:1.6vh 3vw; border-radius:999px; font-size:2.4vh; font-weight:700; text-align:center;
+          box-shadow:0 10px 36px rgba(0,0,0,.55); display:none; pointer-events:none; white-space:nowrap;
+          animation:hintPulse 1.8s ease-in-out infinite; }
+  #hint small { display:block; font-size:1.5vh; font-weight:400; opacity:.85; margin-top:.4vh; }
+  @keyframes hintPulse { 0%,100%{ transform:translateX(-50%) scale(1);} 50%{ transform:translateX(-50%) scale(1.045);} }
+  body.audio-pending { cursor:pointer; }
+  body.audio-pending #hint { display:block; }
+  /* 楽曲モードでは案内を下部へ逃がし、曲情報が被らないよう中身を上に寄せる */
+  body.music #hint { top:auto; bottom:4vh; }
+  body.music.audio-pending #musicMode { padding-bottom:19vh; }
 
   /* 楽曲モード: キャラを隠してアートワーク中心に */
   #charWrap, #songbar { transition:opacity .9s ease; }
@@ -74,14 +85,18 @@
     #cornerBadge { font-size:3.4vw; padding:.7vh 3vw; }
     #nextProgram { font-size:3.4vw; max-width:58vw; }
     #topbar { padding:2vh 4vw; align-items:flex-start; }
-    #hint { top:auto; bottom:24vh; font-size:3.6vw; width:max-content; max-width:92vw; text-align:center; }
+    /* 話し物: 下部曲情報バーの上に。楽曲: 最下部へ逃がして曲名と被らせない */
+    #hint { top:auto; bottom:22vh; font-size:4.6vw; width:max-content; max-width:94vw; padding:1.8vh 6vw; }
+    #hint small { font-size:3.2vw; }
+    body.music #hint { bottom:4.5vh; }
+    body.music.audio-pending #musicMode { padding-bottom:16vh; }
     #songbar { left:4vw; right:4vw; bottom:4.5vh; padding:2vh 4vw; gap:3.5vw; }
     #art { width:15vw; height:15vw; }
     #songTitle { font-size:4.8vw; } #songArtist { font-size:3.8vw; } #nextSong { font-size:3.4vw; }
     #eq { display:none; }
     #progressWrap { left:4vw; right:4vw; bottom:2.2vh; }
-    #musicMode { padding:15vh 6vw 6vh; gap:1.8vh; }
-    #musicArt { width:76vw; }
+    #musicMode { padding:15vh 6vw 6vh; gap:1.6vh; }
+    #musicArt { width:68vw; }
     #musicTitle { font-size:6.4vw; white-space:normal; }
     #musicArtist { font-size:4.6vw; } #musicAlbum { font-size:3.8vw; } #musicNext { font-size:3.8vw; }
   }
@@ -141,7 +156,7 @@
     <div id="station">ねるるの日常<small>NERURU'S ROOM - LIVE</small><span id="cornerBadge">♪ ON AIR</span><div id="nextProgram"></div></div>
     <div id="clockBox"><div id="clock">--:--</div><div id="listeners"></div></div>
   </div>
-  <div id="hint">クリックで音声開始（OBSでは自動再生されます）</div>
+  <div id="hint">▶ 画面をタップ／クリックで音声開始<small>どこを押してもOK（OBSでは自動再生されます）</small></div>
 
   <div id="songbar">
     <img id="art" alt="">
@@ -167,22 +182,32 @@ if (CHAR_IMAGE) { $("charImg").src = CHAR_IMAGE; $("charImg").style.display = "b
 
 /* ---------- 音量取得 ---------- */
 let level = 0;            // 0..1 に正規化した現在の音量
-let analyser = null, freq = null, audioOk = false;
+let analyser = null, freq = null, audioOk = false, audioStarting = false, audioCtx = null;
+function showHint() { document.body.classList.add("audio-pending"); }
+function hideHint() { document.body.classList.remove("audio-pending"); }
 const player = $("player");
 
 function startAudio() {
-  if (DEMO || MUTE || audioOk) return;
+  if (DEMO || MUTE || audioOk || audioStarting) return;
+  audioStarting = true;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = ctx.createMediaElementSource(player);
-    analyser = ctx.createAnalyser(); analyser.fftSize = 512;
-    freq = new Uint8Array(analyser.frequencyBinCount);
-    src.connect(analyser); analyser.connect(ctx.destination);
-    player.src = STREAM;
-    player.play().then(() => { audioOk = true; $("hint").style.display = "none"; })
-                 .catch(() => { $("hint").style.display = "block"; });
-  } catch (e) { $("hint").style.display = "block"; }
+    /* MediaElementSourceは要素ごとに1回しか作れないため、ctxごと使い回す。
+       自動再生が弾かれた後のクリックでは resume+play だけをやり直す */
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaElementSource(player);
+      analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
+      freq = new Uint8Array(analyser.frequencyBinCount);
+      src.connect(analyser); analyser.connect(audioCtx.destination);
+      player.src = STREAM;
+    }
+    if (audioCtx.resume) audioCtx.resume();
+    player.play().then(() => { audioOk = true; audioStarting = false; hideHint(); })
+                 .catch(() => { audioStarting = false; showHint(); });
+  } catch (e) { audioStarting = false; showHint(); }
 }
+/* 画面のどこを押しても音声開始（タップはpointerdownで即反応） */
+document.addEventListener("pointerdown", startAudio);
 document.addEventListener("click", startAudio);
 startAudio();  // OBSブラウザソースでは自動再生が通る
 
