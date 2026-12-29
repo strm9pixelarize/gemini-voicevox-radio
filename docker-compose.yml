@@ -89,9 +89,31 @@ services:
     environment:
       TZ: Asia/Tokyo
       ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
+      # 以下は番組の即時再生成 (ランナー実行) 用。radio-schedulerと同値。
+      # 秘密情報はStack環境変数のプレースホルダ参照のみ (直書き禁止)
+      VOICEVOX_HOST: http://192.168.108.201:50021
+      VOICEVOX_HOSTS: http://192.168.108.201:50021,http://192.168.108.201:50022,http://192.168.108.201:50023,http://192.168.108.201:50024
+      VOICEVOX_HOST_FALLBACK: http://192.168.108.200:50021
+      SPOT_OUT_DIR: /data/output
+      SPOT_ASSETS_DIR: /data/assets
+      PROGRAM_OUT_DIR: /data/output
+      PROGRAM_STATE_FILE: /data/state/program_state.json
+      PROGRAM_WORK_DIR: /data/state/program_work
+      PROGRAM_TOPICS: /data/state/program_topics.json
+      NEMURENAI_STATE_FILE: /data/state/nemurenai_state.json
+      NEMURENAI_WORK_DIR: /data/state/nemurenai_work
+      NEMURENAI_TOPICS: /data/state/nemurenai_topics.json
+      NEMURENAI_STORY_TOPICS: /data/state/nemurenai_story_topics.json
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RADIO_MODEL: claude-haiku-5-5
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    extra_hosts:
+      - "voicevox.enoki.local:192.168.104.3"
     volumes:
       - /DATA/AppData/azuracast_program/output:/data/output
       - /DATA/AppData/azuracast_program/assets:/data/assets:ro
       - /DATA/AppData/azuracast_program/state:/data/state
       - /DATA/AppData/azuracast_program/py:/app/py:ro
+      # 再生成ランナーがプロンプトと読み辞書 (自動追記) を使うため
+      - /DATA/AppData/azuracast_program/prompts:/app/prompts
       - /DATA/AppData/azuracast_program/schedule:/app/schedule

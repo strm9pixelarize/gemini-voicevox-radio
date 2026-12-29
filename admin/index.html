@@ -27,6 +27,8 @@ td.cell.changed{border-color:#6a4fd0;border-style:solid}
 .ghost{position:fixed;pointer-events:none;z-index:99;opacity:.85;transform:translate(-50%,-50%);box-shadow:0 4px 16px rgba(0,0,0,.6)}
 #sc-bar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 #sc-dirty{color:#ffd75e;font-weight:bold}
+.pool-warn{color:#ff9d5c;font-weight:bold} .pool-ok{color:#9fd}
+.hist{color:#bbb;font-size:13px} audio{width:100%;margin-top:8px}
 </style></head><body>
 <h1>ねるるの日常 管理UI <small>(LAN内限定)</small></h1>
 <div id="login" class="card" style="display:none">
@@ -62,7 +64,9 @@ td.cell.changed{border-color:#6a4fd0;border-style:solid}
   <div class="card"><div id="topics"></div><div id="tp-msg" class="msg"></div></div>
 
   <h2>生成状態 (各枠サイドカー)</h2>
-  <div class="card"><table id="status"></table></div>
+  <div class="card"><small>再生成はお題を消費し、放送用latest MP3を上書きします。生成中は他の再生成はできません。</small>
+<table id="status"></table><div id="regen-msg" class="msg"></div>
+<audio id="player" controls style="display:none"></audio></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -77,16 +81,27 @@ async function init(){
   $('notoken').style.display=s.token_required?'none':'';
   $('pp-now').textContent=s.powerplay.exists?
     `${s.powerplay.title||'(タイトルなし)'} / ${s.powerplay.artist||''}`:'(未設定)';
-  $('status').innerHTML='<tr><th>枠</th><th>番組</th><th>お題</th><th>生成時刻</th></tr>'+
-    s.sidecars.map(c=>`<tr><td>${c.slot}時</td><td>${c.program}</td><td>${(c.topics||[]).join(' / ')}</td><td>${c.generated_at}</td></tr>`).join('');
+  renderStatus(s.sidecars);
   const sc=await api('/api/schedule');
   initSchedule(sc);
   const tp=await api('/api/topics');
-  $('topics').innerHTML=tp.pools.map(p=>
-    `<details><summary>${p.label} (${p.topics.length}件)</summary>
+  $('topics').innerHTML=tp.pools.map(p=>{
+    let head=`${p.label} (${p.total}件)`;
+    if(p.remaining!==null&&p.remaining!==undefined){
+      const warn=p.remaining<=p.step*2;
+      head+=` <span class="${warn?'pool-warn':'pool-ok'}">残り${p.remaining}件`+
+        `(あと約${p.episodes_left}回分)${warn?' ⚠ 一周が近い':''}</span>`+
+        ` <small>今の周回で使用済み${p.used_in_cycle}件</small>`;
+    }
+    const next=(p.next_topics||[]).length?
+      `<div class="hist">次回: ${p.next_topics.join(' / ')}</div>`:'';
+    const hist=(p.history||[]).length?
+      '<div class="hist">最近の使用:<br>'+p.history.map(h=>
+        `${h.date} ${(h.topics||[]).join(' / ')}${h.extra?' ＋'+h.extra:''}`).join('<br>')+'</div>':'';
+    return `<details><summary>${head}</summary>${next}${hist}
      <ul>${p.topics.map(t=>`<li>${t}</li>`).join('')}</ul>
      <input id="tp-${p.file}" placeholder="新しいお題" size="40">
-     <button onclick="addTopic('${p.file}')">追加</button></details>`).join('');
+     <button onclick="addTopic('${p.file}')">追加</button></details>`;}).join('');
 }
 async function search(){
   $('songs').textContent='検索中…';
@@ -232,5 +247,44 @@ async function addTopic(file){
     $('tp-'+file).value='';
   }catch(e){$('tp-msg').textContent='失敗: '+e.message;}
 }
+let sidecars=[];
+function renderStatus(list){
+  sidecars=list||sidecars;
+  $('status').innerHTML='<tr><th>枠</th><th>番組</th><th>お題</th><th>生成時刻</th><th></th></tr>'+
+    sidecars.map(c=>`<tr><td>${c.slot}時</td><td>${c.program}</td><td>${(c.topics||[]).join(' / ')}</td><td>${c.generated_at}</td>
+     <td style="white-space:nowrap">
+      <button ${c.mp3_exists?'':'disabled'} onclick="playSlot('${c.slot}')">試聴</button>
+      <button class="regen-btn" onclick="regen('${c.slot}','${c.program}')">再生成</button>
+     </td></tr>`).join('');
+}
+function playSlot(slot){
+  const pl=$('player');pl.style.display='block';
+  pl.src='/api/audio?slot='+slot+'&t='+Date.now();pl.play();
+}
+async function regen(slot,program){
+  if(!confirm(slot+'時枠「'+program+'」を再生成します。\nお題を消費し、放送用latest MP3を上書きします。よろしいですか？'))return;
+  document.querySelectorAll('.regen-btn').forEach(b=>b.disabled=true);
+  $('regen-msg').textContent=slot+'時枠を再生成中… (数分かかることがあります)';
+  try{
+    await api('/api/regen',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({slot})});
+    pollRegen();
+  }catch(e){
+    $('regen-msg').textContent='開始失敗: '+e.message;
+    document.querySelectorAll('.regen-btn').forEach(b=>b.disabled=false);
+  }
+}
+async function pollRegen(){
+  try{
+    const d=await api('/api/regen');
+    if(d.running){setTimeout(pollRegen,5000);return;}
+    document.querySelectorAll('.regen-btn').forEach(b=>b.disabled=false);
+    $('regen-msg').textContent=d.ok?
+      `再生成完了: ${d.slot}時枠 (${d.finished_at})。試聴で確認できます。`:
+      `再生成失敗: ${d.slot}時枠\n${(d.log||'').slice(-500)}`;
+    const s=await api('/api/status');renderStatus(s.sidecars);
+  }catch(e){setTimeout(pollRegen,5000);}
+}
+
 init().catch(()=>{});
 </script></body></html>
