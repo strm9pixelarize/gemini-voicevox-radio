@@ -77,3 +77,21 @@ services:
     volumes:
       # テスト録画の出力先（ホストclone配下。radio-schedulerのvolumeと同じ絶対パス方式）
       - /DATA/AppData/azuracast_program/live/data:/data
+
+  # LAN内限定 管理UI (2026-12-29 優依頼: パワープレイ・編成・お題を一発で変える)
+  # http://192.168.108.200:8932/  ADMIN_TOKEN未設定時はLAN内誰でも操作可
+  radio-admin:
+    build: ./admin
+    container_name: radio-admin
+    restart: unless-stopped
+    ports:
+      - "8932:8932"
+    environment:
+      TZ: Asia/Tokyo
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
+    volumes:
+      - /DATA/AppData/azuracast_program/output:/data/output
+      - /DATA/AppData/azuracast_program/assets:/data/assets:ro
+      - /DATA/AppData/azuracast_program/state:/data/state
+      - /DATA/AppData/azuracast_program/py:/app/py:ro
+      - /DATA/AppData/azuracast_program/schedule:/app/schedule

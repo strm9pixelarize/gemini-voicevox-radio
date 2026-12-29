@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ねるるの日常 管理UI</title>
+<style>
+body{font-family:sans-serif;background:#17141f;color:#eee;margin:0;padding:16px;max-width:900px;margin:auto}
+h1{font-size:20px} h2{font-size:16px;border-bottom:1px solid #444;padding-bottom:4px;margin-top:28px}
+.card{background:#221d30;border-radius:10px;padding:14px;margin:10px 0}
+input,select,button{font-size:15px;padding:8px;border-radius:6px;border:1px solid #555;background:#2c2540;color:#eee}
+button{background:#6a4fd0;border:none;cursor:pointer} button:disabled{opacity:.5}
+.warn{background:#5a3a1a;border-radius:8px;padding:10px}
+.song{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #333}
+small{color:#aaa} .msg{white-space:pre-wrap;color:#9fd}
+table{border-collapse:collapse} td,th{padding:4px 10px 4px 0;text-align:left}
+details{margin:8px 0} summary{cursor:pointer}
+</style></head><body>
+<h1>ねるるの日常 管理UI <small>(LAN内限定)</small></h1>
+<div id="login" class="card" style="display:none">
+  <p>管理トークンを入力してください。</p>
+  <input id="token" type="password"> <button onclick="login()">ログイン</button>
+</div>
+<div id="app" style="display:none">
+  <div id="notoken" class="warn" style="display:none">⚠ ADMIN_TOKEN 未設定のため、LAN内の誰でもこの画面を操作できます。Stack環境変数に ADMIN_TOKEN を設定するとトークン必須になります。</div>
+
+  <h2>パワープレイ (毎時30分)</h2>
+  <div class="card">
+    <div>現在: <b id="pp-now">-</b></div>
+    <p><input id="q" placeholder="曲名・アーティスト・フォルダ名で検索" size="36">
+    <button onclick="search()">検索</button></p>
+    <div id="songs"></div><div id="pp-msg" class="msg"></div>
+  </div>
+
+  <h2>番組編成</h2>
+  <div class="card">
+    <small>変更は次の生成枠から反映されます (schedulerが生成時に当日のYAMLを読むため。再起動不要)。</small>
+    <div id="schedule"></div><div id="sc-msg" class="msg"></div>
+  </div>
+
+  <h2>お題プール</h2>
+  <div class="card"><div id="topics"></div><div id="tp-msg" class="msg"></div></div>
+
+  <h2>生成状態 (各枠サイドカー)</h2>
+  <div class="card"><table id="status"></table></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+async function api(path,opt){const r=await fetch(path,opt);const d=await r.json();
+  if(r.status===401){$('login').style.display='';$('app').style.display='none';throw new Error('unauthorized');}
+  if(!r.ok)throw new Error(d.error||r.status);return d;}
+async function login(){await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({token:$('token').value})});init();}
+async function init(){
+  const s=await api('/api/status');
+  $('login').style.display='none';$('app').style.display='';
+  $('notoken').style.display=s.token_required?'none':'';
+  $('pp-now').textContent=s.powerplay.exists?
+    `${s.powerplay.title||'(タイトルなし)'} / ${s.powerplay.artist||''}`:'(未設定)';
+  $('status').innerHTML='<tr><th>枠</th><th>番組</th><th>お題</th><th>生成時刻</th></tr>'+
+    s.sidecars.map(c=>`<tr><td>${c.slot}時</td><td>${c.program}</td><td>${(c.topics||[]).join(' / ')}</td><td>${c.generated_at}</td></tr>`).join('');
+  const sc=await api('/api/schedule');
+  $('schedule').innerHTML=Object.entries(sc.files).map(([f,slots])=>
+    `<details><summary>${f}</summary>`+Object.entries(slots).map(([slot,kind])=>
+      `<div>${slot}時 <select id="sc-${f}-${slot}">`+
+      Object.entries(sc.kinds).map(([k,label])=>
+        `<option value="${k}"${k===kind?' selected':''}>${label} (${k})</option>`).join('')+
+      `</select></div>`).join('')+
+    `<button onclick="saveSchedule('${f}')">保存</button></details>`).join('');
+  const tp=await api('/api/topics');
+  $('topics').innerHTML=tp.pools.map(p=>
+    `<details><summary>${p.label} (${p.topics.length}件)</summary>
+     <ul>${p.topics.map(t=>`<li>${t}</li>`).join('')}</ul>
+     <input id="tp-${p.file}" placeholder="新しいお題" size="40">
+     <button onclick="addTopic('${p.file}')">追加</button></details>`).join('');
+}
+async function search(){
+  $('songs').textContent='検索中…';
+  const d=await api('/api/songs?q='+encodeURIComponent($('q').value));
+  $('songs').innerHTML=(d.songs.map(s=>
+    `<div class="song"><span>${s.title||s.path}<br><small>${s.artist} ${s.path}</small></span>
+     <button onclick="setPP(this,'${s.path.replace(/'/g,"\\'")}')">パワープレイに設定</button></div>`).join('')
+    ||'見つかりませんでした')+(d.truncated?'<small>先頭100件のみ表示。検索語を絞ってください。</small>':'');
+}
+async function setPP(btn,path){
+  btn.disabled=true;$('pp-msg').textContent='差し替え処理中… (loudnormのため少し時間がかかります)';
+  try{const d=await api('/api/powerplay',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path})});
+    $('pp-msg').textContent='設定しました: '+(d.powerplay.title||'');
+    $('pp-now').textContent=`${d.powerplay.title||''} / ${d.powerplay.artist||''}`;
+  }catch(e){$('pp-msg').textContent='失敗: '+e.message;}
+  btn.disabled=false;
+}
+async function saveSchedule(f){
+  const slots={};document.querySelectorAll(`select[id^="sc-${f}-"]`).forEach(s=>{
+    slots[s.id.split('-').pop()]=s.value;});
+  try{await api('/api/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({file:f,slots})});
+    $('sc-msg').textContent=f+' を保存しました。次の生成枠から反映されます。';
+  }catch(e){$('sc-msg').textContent='失敗: '+e.message;}
+}
+async function addTopic(file){
+  const v=$('tp-'+file).value.trim();if(!v)return;
+  try{const d=await api('/api/topics',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({file,topic:v})});
+    $('tp-msg').textContent=`追加しました (現在${d.count}件)。再読み込みで一覧に反映されます。`;
+    $('tp-'+file).value='';
+  }catch(e){$('tp-msg').textContent='失敗: '+e.message;}
+}
+init().catch(()=>{});
+</script></body></html>
