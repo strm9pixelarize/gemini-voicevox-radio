@@ -13,6 +13,20 @@ button{background:#6a4fd0;border:none;cursor:pointer} button:disabled{opacity:.5
 small{color:#aaa} .msg{white-space:pre-wrap;color:#9fd}
 table{border-collapse:collapse} td,th{padding:4px 10px 4px 0;text-align:left}
 details{margin:8px 0} summary{cursor:pointer}
+.tl-wrap{overflow-x:auto;padding-bottom:6px}
+table.tl{border-collapse:separate;border-spacing:4px;min-width:560px;width:100%}
+table.tl th{color:#bbb;font-size:13px;text-align:center;padding:2px}
+table.tl td.slot{color:#bbb;font-size:13px;text-align:right;white-space:nowrap}
+td.cell{background:#1b1628;border:1px dashed #443a5e;border-radius:8px;padding:4px;min-width:104px;height:44px;vertical-align:middle}
+td.cell.drop{border-color:#ffd75e;background:#332a12}
+td.cell.changed{border-color:#6a4fd0;border-style:solid}
+.chip{display:block;text-align:center;padding:8px 4px;border-radius:8px;font-size:13px;font-weight:bold;color:#14101f;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.chip.sel{outline:3px solid #ffd75e}
+.palette{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.palette .chip{padding:8px 12px}
+.ghost{position:fixed;pointer-events:none;z-index:99;opacity:.85;transform:translate(-50%,-50%);box-shadow:0 4px 16px rgba(0,0,0,.6)}
+#sc-bar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+#sc-dirty{color:#ffd75e;font-weight:bold}
 </style></head><body>
 <h1>ねるるの日常 管理UI <small>(LAN内限定)</small></h1>
 <div id="login" class="card" style="display:none">
@@ -32,8 +46,16 @@ details{margin:8px 0} summary{cursor:pointer}
 
   <h2>番組編成</h2>
   <div class="card">
-    <small>変更は次の生成枠から反映されます (schedulerが生成時に当日のYAMLを読むため。再起動不要)。</small>
-    <div id="schedule"></div><div id="sc-msg" class="msg"></div>
+    <small>変更は次の生成枠から反映されます (schedulerが生成時に当日のYAMLを読むため。再起動不要)。
+    チップをドラッグして別の枠へ移動・入れ替えできます。タップで選択→枠をタップでも配置できます。</small>
+    <div class="palette" id="palette"></div>
+    <div class="tl-wrap"><div id="schedule"></div></div>
+    <div id="sc-bar">
+      <button id="sc-save" onclick="saveAllSchedule()" disabled>保存</button>
+      <button id="sc-revert" onclick="revertSchedule()" disabled>変更を破棄</button>
+      <span id="sc-dirty"></span>
+    </div>
+    <div id="sc-msg" class="msg"></div>
   </div>
 
   <h2>お題プール</h2>
@@ -58,13 +80,7 @@ async function init(){
   $('status').innerHTML='<tr><th>枠</th><th>番組</th><th>お題</th><th>生成時刻</th></tr>'+
     s.sidecars.map(c=>`<tr><td>${c.slot}時</td><td>${c.program}</td><td>${(c.topics||[]).join(' / ')}</td><td>${c.generated_at}</td></tr>`).join('');
   const sc=await api('/api/schedule');
-  $('schedule').innerHTML=Object.entries(sc.files).map(([f,slots])=>
-    `<details><summary>${f}</summary>`+Object.entries(slots).map(([slot,kind])=>
-      `<div>${slot}時 <select id="sc-${f}-${slot}">`+
-      Object.entries(sc.kinds).map(([k,label])=>
-        `<option value="${k}"${k===kind?' selected':''}>${label} (${k})</option>`).join('')+
-      `</select></div>`).join('')+
-    `<button onclick="saveSchedule('${f}')">保存</button></details>`).join('');
+  initSchedule(sc);
   const tp=await api('/api/topics');
   $('topics').innerHTML=tp.pools.map(p=>
     `<details><summary>${p.label} (${p.topics.length}件)</summary>
@@ -89,14 +105,125 @@ async function setPP(btn,path){
   }catch(e){$('pp-msg').textContent='失敗: '+e.message;}
   btn.disabled=false;
 }
-async function saveSchedule(f){
-  const slots={};document.querySelectorAll(`select[id^="sc-${f}-"]`).forEach(s=>{
-    slots[s.id.split('-').pop()]=s.value;});
-  try{await api('/api/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({file:f,slots})});
-    $('sc-msg').textContent=f+' を保存しました。次の生成枠から反映されます。';
-  }catch(e){$('sc-msg').textContent='失敗: '+e.message;}
+/* ---- 編成タイムライン (ドラッグ&ドロップ / タップ配置) ---- */
+const SC_FILES=[['mon-thu.yaml','月〜木'],['fri.yaml','金'],['sat.yaml','土'],['sun.yaml','日']];
+const KIND_COLORS={gadget:'#7fd4ff',blog:'#a8e063',jisaba:'#ffb86b',nemurenai:'#b39ddb',
+  nichijo:'#ffd75e',gadgetlab:'#4dd0c4',none:'#555'};
+let scKinds={},scOrig={},scCur={},scSlots=[],scSel=null;
+function chipHTML(kind,src){
+  const label=scKinds[kind]||kind;
+  return `<span class="chip" data-kind="${kind}" data-src="${src}" `+
+    `style="background:${KIND_COLORS[kind]||'#ccc'}" title="${kind}">${label}</span>`;
 }
+function initSchedule(sc){
+  scKinds=sc.kinds;
+  scOrig=JSON.parse(JSON.stringify(sc.files));
+  scCur=JSON.parse(JSON.stringify(sc.files));
+  scSlots=[...new Set(Object.values(sc.files).flatMap(s=>Object.keys(s)))].sort();
+  $('palette').innerHTML=Object.keys(scKinds).map(k=>chipHTML(k,'palette')).join('');
+  renderSchedule();
+}
+function renderSchedule(){
+  let h='<table class="tl"><tr><th></th>'+SC_FILES.map(([f,label])=>
+    `<th>${label}<br><small>${f}</small></th>`).join('')+'</tr>';
+  for(const slot of scSlots){
+    h+=`<tr><td class="slot">${slot}時</td>`;
+    for(const [f] of SC_FILES){
+      const kind=(scCur[f]||{})[slot];
+      if(kind===undefined){h+='<td class="cell" style="opacity:.35"></td>';continue;}
+      const changed=scOrig[f][slot]!==kind;
+      h+=`<td class="cell${changed?' changed':''}" data-file="${f}" data-slot="${slot}">`+
+         chipHTML(kind,f+'|'+slot)+'</td>';
+    }
+    h+='</tr>';
+  }
+  $('schedule').innerHTML=h+'</table>';
+  updateDirty();
+}
+function scChangedFiles(){
+  return SC_FILES.map(([f])=>f).filter(f=>
+    scCur[f]&&JSON.stringify(scCur[f])!==JSON.stringify(scOrig[f]));
+}
+function updateDirty(){
+  const n=scChangedFiles().length;
+  $('sc-save').disabled=!n;$('sc-revert').disabled=!n;
+  $('sc-dirty').textContent=n?`● 未保存の変更 (${n}ファイル)`:'';
+}
+function placeKind(kind,srcFile,srcSlot,dstFile,dstSlot){
+  if(srcFile===dstFile&&srcSlot===dstSlot)return;
+  if(srcFile){ /* セル同士は入れ替え */
+    const tmp=scCur[dstFile][dstSlot];
+    scCur[dstFile][dstSlot]=scCur[srcFile][srcSlot];
+    scCur[srcFile][srcSlot]=tmp;
+  }else{ /* パレットからは上書き配置 */
+    scCur[dstFile][dstSlot]=kind;
+  }
+  scSel=null;renderSchedule();
+}
+function revertSchedule(){
+  scCur=JSON.parse(JSON.stringify(scOrig));scSel=null;renderSchedule();
+  $('sc-msg').textContent='変更を破棄しました。';
+}
+async function saveAllSchedule(){
+  const files=scChangedFiles();if(!files.length)return;
+  $('sc-save').disabled=true;$('sc-msg').textContent='保存中…';
+  try{
+    for(const f of files){
+      await api('/api/schedule',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({file:f,slots:scCur[f]})});
+      scOrig[f]=JSON.parse(JSON.stringify(scCur[f]));
+    }
+    renderSchedule();
+    $('sc-msg').textContent='保存しました。次の生成枠から反映されます (再起動不要)。';
+  }catch(e){$('sc-msg').textContent='失敗: '+e.message;updateDirty();}
+}
+/* Pointer Events ドラッグ (マウス/タッチ共通) + タップ選択フォールバック */
+let drag=null;
+document.addEventListener('pointerdown',e=>{
+  const chip=e.target.closest('.chip');if(!chip)return;
+  if(!$('schedule').contains(chip)&&!$('palette').contains(chip))return;
+  drag={chip,kind:chip.dataset.kind,src:chip.dataset.src,
+        x0:e.clientX,y0:e.clientY,moved:false,ghost:null};
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<8)return;
+  if(!drag.moved){
+    drag.moved=true;
+    drag.ghost=drag.chip.cloneNode(true);drag.ghost.classList.add('ghost');
+    drag.ghost.style.width=drag.chip.offsetWidth+'px';
+    document.body.appendChild(drag.ghost);
+  }
+  drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
+  document.querySelectorAll('td.cell.drop').forEach(c=>c.classList.remove('drop'));
+  const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('td.cell[data-file]');
+  if(cell)cell.classList.add('drop');
+  e.preventDefault();
+},{passive:false});
+document.addEventListener('pointerup',e=>{
+  if(!drag)return;
+  const d=drag;drag=null;
+  document.querySelectorAll('td.cell.drop').forEach(c=>c.classList.remove('drop'));
+  if(d.ghost)d.ghost.remove();
+  const srcFile=d.src==='palette'?null:d.src.split('|')[0];
+  const srcSlot=d.src==='palette'?null:d.src.split('|')[1];
+  if(d.moved){
+    const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('td.cell[data-file]');
+    if(cell)placeKind(d.kind,srcFile,srcSlot,cell.dataset.file,cell.dataset.slot);
+    return;
+  }
+  /* タップ: 選択トグル */
+  if(scSel&&scSel.chip===d.chip){scSel=null;d.chip.classList.remove('sel');return;}
+  document.querySelectorAll('.chip.sel').forEach(c=>c.classList.remove('sel'));
+  scSel={kind:d.kind,srcFile,srcSlot,chip:d.chip};
+  d.chip.classList.add('sel');
+});
+document.addEventListener('click',e=>{
+  if(!scSel)return;
+  const cell=e.target.closest('td.cell[data-file]');
+  if(!cell||e.target.closest('.chip'))return;
+  placeKind(scSel.kind,scSel.srcFile,scSel.srcSlot,cell.dataset.file,cell.dataset.slot);
+});
 async function addTopic(file){
   const v=$('tp-'+file).value.trim();if(!v)return;
   try{const d=await api('/api/topics',{method:'POST',headers:{'Content-Type':'application/json'},
